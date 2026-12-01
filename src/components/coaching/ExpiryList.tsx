@@ -4,6 +4,7 @@ import { getClientsOverview, type ClientOverview } from "@/lib/coaching/stats"
 import { formatYmdLong } from "@/lib/coaching/dates"
 import { cn, whatsappUrl } from "@/lib/utils"
 import { programEndLabel } from "@/lib/coaching/program-dates"
+import { TRAINERS, UNASSIGNED_TRAINER, trainerStyle } from "@/lib/trainers"
 
 // Vencimientos ordenados por fecha, pensado para el celular: membresías (pago) o
 // programas de entrenamiento (duración que define el coach).
@@ -28,18 +29,25 @@ function whenLabel(days: number) {
 }
 
 /** basePath: "/coaching" (admin, con saldos) o "/trainer" (entrenador, sin montos). */
-export default async function ExpiryList({ basePath, showStandby, kind = "memberships" }: { basePath: "/coaching" | "/trainer"; showStandby: boolean; kind?: ExpiryKind }) {
+export default async function ExpiryList({ basePath, showStandby, kind = "memberships", trainer = null }: { basePath: "/coaching" | "/trainer"; showStandby: boolean; kind?: ExpiryKind; trainer?: string | null }) {
   const isAdmin = basePath === "/coaching"
   const programs = kind === "programs"
   const self = `${basePath}/vencimientos`
-  const query = (k: ExpiryKind, standby: boolean) => {
-    const qs = [k === "programs" && "ver=programas", standby && "standby=1"].filter(Boolean).join("&")
+  const query = (k: ExpiryKind, standby: boolean, t: string | null = trainer) => {
+    const qs = [k === "programs" && "ver=programas", standby && "standby=1", t && `entrenador=${encodeURIComponent(t)}`].filter(Boolean).join("&")
     return qs ? `${self}?${qs}` : self
   }
   const all = await getClientsOverview()
   // Programas: solo quien tiene la membresía vigente (lo que importa es que tenga rutina mientras paga).
   // Los programas se copian de Harbiz cada lunes, así que esta vista refleja lo que ve el alumno allá.
-  const clients = all.filter((c) => (showStandby ? true : c.status !== "STANDBY") && (!programs || (c.membership.daysLeft !== null && c.membership.daysLeft >= 0)))
+  const base = all.filter((c) => (showStandby ? true : c.status !== "STANDBY") && (!programs || (c.membership.daysLeft !== null && c.membership.daysLeft >= 0)))
+  // Filtro por entrenador (para mandarle a cada uno solo sus alumnos)
+  const trainerNames = [...TRAINERS.map((t) => t.name as string), UNASSIGNED_TRAINER.name]
+  // "-Piero" = todos menos los de Piero (para mandar un pantallazo sin sus alumnos)
+  const options: (string | null)[] = [null, ...trainerNames, "-Piero"]
+  const selected = trainer && options.includes(trainer) ? trainer : null
+  const match = (t: string | null) => (c: { trainer: string }) => !t || (t.startsWith("-") ? c.trainer !== t.slice(1) : c.trainer === t)
+  const clients = base.filter(match(selected))
 
   const days = (c: ClientOverview) => expiry(c, kind).daysLeft
   const dated = clients.filter((c) => days(c) !== null)
@@ -79,6 +87,18 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
             {label}
           </Link>
         ))}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por entrenador">
+        {options.map((t) => {
+          const n = base.filter(match(t)).length
+          const on = selected === t
+          return (
+            <Link key={t ?? "all"} href={query(kind, showStandby, t)} className={cn("rounded-full px-3 py-1 text-xs font-medium", on ? "bg-gray-900 text-white" : cn("bg-white ring-1 ring-gray-200", t && !t.startsWith("-") ? trainerStyle(t).text : "text-gray-600"))}>
+              {t === null ? "Todos" : t.startsWith("-") ? `Ocultar ${t.slice(1)}` : t} <span className="tabular-nums opacity-70">{n}</span>
+            </Link>
+          )
+        })}
       </div>
 
       <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
@@ -139,7 +159,7 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
                       {c.status === "STANDBY" && <span className="ml-1.5 text-[10px] font-normal text-gray-400">stand-by</span>}
                       {c.status === "PAUSED" && <span className="ml-1.5 text-[10px] font-normal text-gray-400">pausado</span>}
                     </p>
-                    <p className="text-xs text-gray-500 truncate">{m.label}</p>
+                    <p className="text-xs text-gray-500 truncate">{(!selected || selected.startsWith("-")) && <span className={trainerStyle(c.trainer).text}>{c.trainer} · </span>}{m.label}</p>
                     {m.end && days !== null ? (
                       <p className={cn("text-xs font-medium", g.tone)}>
                         {formatYmdLong(m.end)} · {programs ? programEndLabel(days) : whenLabel(days)}
