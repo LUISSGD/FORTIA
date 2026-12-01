@@ -138,7 +138,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   **Avisos del bot** (`/finances/cobranza/bot`, botón "🤖 Avisos del bot" en Cobranza, solo ADMIN): la app pide al bot
   `GET <BOT_URL>/integrations/renewals-preview` (header `x-api-key` = `INTEGRATION_API_KEY`; `BOT_URL` opcional, por defecto el
   servidor sslip.io) y muestra a quién le escribiría en su próxima corrida, con el texto exacto, y a quién no y por qué. Solo consulta:
-  no envía nada. Helper `fetchBotPreview()` en `src/lib/integrations/bot-preview.ts`. En el bot, Elite Athlete no recibe avisos (`RENEWALS_SKIP_PLANS`).
+  no envía nada. Helper `fetchBotPreview()` en `src/lib/integrations/bot-preview.ts`. Debajo, la **revisión por persona** (`botAudit()` en `src/lib/integrations/bot-audit.ts`, mismas reglas que `getCollections()`): cada alumno que venció hace ≤60 días o vence en ≤5 con "hoy", "más adelante (fecha)" o "nunca" y el motivo (sin celular, personalizado, Elite, stand-by, ya se le escribió, no renueva, sin plan). El bot solo escribe a quien tiene celular válido en su ficha. En el bot, Elite Athlete no recibe avisos (`RENEWALS_SKIP_PLANS`).
 - **Chat**: canales COACHING y NUTRITION con autor (`CoachMessage.authorName`).
 - **Mensualidades de coaching: quitadas** (27/11/2026). Generaban cobros de S/ 600 inventados y los alumnos los veían en su app.
   Los cobros del gimnasio van solo por Pagos/Cobranza. `/coaching/payments` redirige a Cobranza; la tabla `CoachingPayment` queda vacía y sin uso.
