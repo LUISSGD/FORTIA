@@ -135,6 +135,10 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   saldos siguen siendo de Luis), envía el mensaje con su link de pago Culqi (EP y sin plan: sin link) y lo registra con POST como
   `FollowUp` SENT de "Bot WhatsApp", así Cobranza no lo vuelve a proponer. `members` también devuelve `renewalPrice`/`personalTraining`
   (`renewalInfo()`, mismas reglas que `renewalPrice()`).
+  **Avisos del bot** (`/finances/cobranza/bot`, botón "🤖 Avisos del bot" en Cobranza, solo ADMIN): la app pide al bot
+  `GET <BOT_URL>/integrations/renewals-preview` (header `x-api-key` = `INTEGRATION_API_KEY`; `BOT_URL` opcional, por defecto el
+  servidor sslip.io) y muestra a quién le escribiría en su próxima corrida, con el texto exacto, y a quién no y por qué. Solo consulta:
+  no envía nada. Helper `fetchBotPreview()` en `src/lib/integrations/bot-preview.ts`. En el bot, Elite Athlete no recibe avisos (`RENEWALS_SKIP_PLANS`).
 - **Chat**: canales COACHING y NUTRITION con autor (`CoachMessage.authorName`).
 - **Mensualidades de coaching: quitadas** (27/11/2026). Generaban cobros de S/ 600 inventados y los alumnos los veían en su app.
   Los cobros del gimnasio van solo por Pagos/Cobranza. `/coaching/payments` redirige a Cobranza; la tabla `CoachingPayment` queda vacía y sin uso.
