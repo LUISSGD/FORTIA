@@ -4,6 +4,7 @@ import { addDaysYmd, diffDaysYmd, todayYmd, toYmd, weekStartYmd } from "./dates"
 import { attendedClassDates, attendedPtDates, membershipInfo, type MembershipInfo } from "./personal-training"
 import { trainingPlanName } from "@/lib/training-pricing"
 import { programDates } from "./program-dates"
+import { UNASSIGNED_TRAINER } from "@/lib/trainers"
 
 export type AlertLevel = "red" | "yellow" | "green"
 export type ClientAlert = { level: "red" | "yellow"; text: string }
@@ -15,6 +16,8 @@ export type ClientOverview = {
   phone: string | null
   email: string | null
   status: string
+  /** Entrenador asignado (en parejas, el de la ficha principal si la 2ª no tiene) o "Sin entrenador". */
+  trainer: string
   goal: string | null
   startDate: string
   lastWorkout: string | null
@@ -52,7 +55,7 @@ export async function getClientsOverview(): Promise<ClientOverview[]> {
 
   const profiles = await prisma.coachingProfile.findMany({
     where: { status: { not: "ENDED" } },
-    include: { client: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, membershipStart: true, membershipEnd: true, membershipPlan: { select: { name: true } }, partnerOfId: true, partnerOf: { select: { membershipStart: true, membershipEnd: true, membershipPlan: { select: { name: true } } } } } } },
+    include: { client: { select: { id: true, firstName: true, lastName: true, phone: true, email: true, trainer: true, membershipStart: true, membershipEnd: true, membershipPlan: { select: { name: true } }, partnerOfId: true, partnerOf: { select: { trainer: true, membershipStart: true, membershipEnd: true, membershipPlan: { select: { name: true } } } } } } },
     orderBy: { client: { firstName: "asc" } },
   })
   const ids = profiles.map((p) => p.clientId)
@@ -172,6 +175,7 @@ export async function getClientsOverview(): Promise<ClientOverview[]> {
       id: cid,
       name: `${p.client.firstName} ${p.client.lastName}`,
       firstName: p.client.firstName,
+      trainer: p.client.trainer ?? p.client.partnerOf?.trainer ?? UNASSIGNED_TRAINER.name,
       phone: p.client.phone,
       email: p.client.email,
       status: p.status,
