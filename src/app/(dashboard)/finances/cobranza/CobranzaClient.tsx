@@ -123,7 +123,10 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
               {toCollect.length ? <><b className="text-gray-800">{toCollect.length}</b> por cobrar · <b className="text-gray-800">{soles(total)}</b></> : `No tienes cobros de ${areaInfo.label.toLowerCase()} pendientes hoy 🎉`}
             </p>
           </div>
-          <Btn size="sm" variant="outline" onClick={() => setMessages(true)}>Mensajes</Btn>
+          <div className="flex shrink-0 gap-2">
+            <Link href="/finances/cobranza/bot"><Btn size="sm" variant="outline">🤖 Avisos del bot</Btn></Link>
+            <Btn size="sm" variant="outline" onClick={() => setMessages(true)}>Mensajes</Btn>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Tipo de cobro">
