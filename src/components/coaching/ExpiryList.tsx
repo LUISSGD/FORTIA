@@ -37,12 +37,19 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
     return qs ? `${self}?${qs}` : self
   }
   const all = await getClientsOverview()
-  const clients = all.filter((c) => (showStandby ? true : c.status !== "STANDBY"))
+  // Programas: solo quien tiene la membresía vigente (lo que importa es que tenga rutina mientras paga).
+  // Los programas se copian de Harbiz cada lunes, así que esta vista refleja lo que ve el alumno allá.
+  const clients = all.filter((c) => (showStandby ? true : c.status !== "STANDBY") && (!programs || (c.membership.daysLeft !== null && c.membership.daysLeft >= 0)))
 
   const days = (c: ClientOverview) => expiry(c, kind).daysLeft
   const dated = clients.filter((c) => days(c) !== null)
   const byDate = (a: ClientOverview, b: ClientOverview) => days(a)! - days(b)!
-  const groups: Group[] = [
+  const groups: Group[] = programs ? [
+    { key: "expired", title: "Sin rutina vigente", tone: "text-red-600", rows: [...dated.filter((c) => days(c)! < 0).sort((a, b) => byDate(b, a)), ...clients.filter((c) => days(c) === null)] },
+    { key: "week", title: "Terminan en los próximos 7 días", tone: "text-orange-600", rows: dated.filter((c) => days(c)! >= 0 && days(c)! <= 7).sort(byDate) },
+    { key: "month", title: "Terminan en 8 a 30 días", tone: "text-amber-600", rows: dated.filter((c) => days(c)! > 7 && days(c)! <= 30).sort(byDate) },
+    { key: "later", title: "Más de 30 días", tone: "text-emerald-600", rows: dated.filter((c) => days(c)! > 30).sort(byDate) },
+  ] : [
     { key: "expired", title: programs ? "Terminados" : "Vencidos", tone: "text-red-600", rows: dated.filter((c) => days(c)! < 0).sort((a, b) => byDate(b, a)) },
     { key: "week", title: programs ? "Terminan en los próximos 7 días" : "Vencen en los próximos 7 días", tone: "text-orange-600", rows: dated.filter((c) => days(c)! >= 0 && days(c)! <= 7).sort(byDate) },
     { key: "month", title: programs ? "Terminan en 8 a 30 días" : "Vencen en 8 a 30 días", tone: "text-amber-600", rows: dated.filter((c) => days(c)! > 7 && days(c)! <= 30).sort(byDate) },
@@ -61,8 +68,9 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
           {isAdmin && <Link href="/finances/cobranza" className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Cobranza de hoy →</Link>}
         </div>
         <p className="text-sm text-gray-500">
-          {groups[0].rows.length} {programs ? "terminados" : "vencidos"} · {groups[1].rows.length} esta semana · {groups[2].rows.length} este mes
+          {groups[0].rows.length} {programs ? "sin rutina" : "vencidos"} · {groups[1].rows.length} esta semana · {groups[2].rows.length} este mes
         </p>
+        {programs && <p className="text-xs text-gray-400">Solo clientes con membresía vigente. Las rutinas se copian de Harbiz cada lunes.</p>}
       </div>
 
       <div className="grid grid-cols-2 rounded-lg bg-gray-100 p-1 text-sm">
@@ -132,11 +140,12 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
                       {c.status === "PAUSED" && <span className="ml-1.5 text-[10px] font-normal text-gray-400">pausado</span>}
                     </p>
                     <p className="text-xs text-gray-500 truncate">{m.label}</p>
-                    {m.end && days !== null && (
+                    {m.end && days !== null ? (
                       <p className={cn("text-xs font-medium", g.tone)}>
                         {formatYmdLong(m.end)} · {programs ? programEndLabel(days) : whenLabel(days)}
                       </p>
-                    )}
+                    ) : programs && <p className={cn("text-xs font-medium", g.tone)}>Sin programa asignado</p>}
+                    {programs && c.membership.end && <p className="text-[11px] text-gray-400">Membresía hasta {formatYmdLong(c.membership.end)}</p>}
                   </Link>
                   {!programs && c.phone && days !== null && days <= 30 && (
                     <a

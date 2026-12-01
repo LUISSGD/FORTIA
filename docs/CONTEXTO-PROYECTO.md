@@ -97,6 +97,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   **no depende del pago**. `Program.startDate` + `Program.programEnd` (fecha de calendario; vacío = inicio +
   semanas × 7 − 1). Se edita en el editor de la rutina del cliente; se ve en los Resúmenes, en la lista de
   clientes del entrenador, en las alertas (≤7 días / terminado) y en Vencimientos → pestaña Programas.
+  **Vencimientos → Programas** muestra solo clientes con **membresía vigente** (`membership.daysLeft >= 0`) y agrupa "Sin rutina vigente" (terminó o sin programa) / 7 días / 8 a 30 / más de 30, con la fecha de la membresía en cada fila.
 - **Reproductor de entrenamiento** (`WorkoutPlayer.tsx`): bloques y superseries a partir de las notas
   (`exercise-format.ts`), series por tiempo, sugerencia de peso (doble progresión), casillas vacías con lo
   sugerido en gris, ejercicio completo = todas sus series marcadas.
@@ -145,7 +146,10 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
 - Otras piezas: Web Push (VAPID), Mercado Pago (pendiente de credenciales), cron diario (`vercel.json`),
   importador Excel/CSV, exportación de clientes a .xlsx.
 
-## Harbiz (ya migrado)
+## Harbiz (los alumnos todavía ven su rutina ahí)
+- Cada lunes 7 a. m. una tarea programada de Claude en la PC de Luis (`fortia-control-rutinas-harbiz`) lee Harbiz (solo lectura,
+  `scripts/harbiz-known.ts` + `scripts/harbiz-extract.js` en Chrome), copia a Fortia los programas nuevos (`scripts/harbiz-sync.ts --apply`)
+  y deja un reporte en `CLAUDE/fortia-rutinas/`. Los alumnos de Piero pueden estar en otra cuenta de Harbiz (la de Piero), que no se lee.
 - Rutinas y videos de los 42 clientes de Harbiz están en Fortia (1.017/1.022 ejercicios idénticos).
   Harbiz solo se usa como fuente de datos: **no modificar nada en Harbiz**. Los scripts de migración
   (`scripts/migrate-harbiz*.ts`) no se suben al repo porque tienen nombres de clientes.
