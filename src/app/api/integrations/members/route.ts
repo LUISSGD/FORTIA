@@ -20,5 +20,5 @@ export async function GET(req: Request) {
   if (!c) return NextResponse.json({ member: null })
   const r = renewalInfo(c)
   // Monto de la renovación = el de Cobranza (último pago o precio del plan)
-  return NextResponse.json({ member: { ...toMember(c), isActive: c.isActive, renewalPrice: r.price, renewalPlanName: r.planName, personalTraining: r.personalTraining } })
+  return NextResponse.json({ member: { ...toMember(c), isActive: c.isActive, renewalPrice: r.price, renewalCurrency: r.currency, renewalPlanName: r.planName, personalTraining: r.personalTraining } })
 }

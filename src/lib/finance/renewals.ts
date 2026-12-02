@@ -7,7 +7,13 @@ import { calendarYmd } from "@/lib/calendar"
 // Proyección de renovaciones del mes: clientes cuya membresía vence en el mes y lo que pagaron la última vez.
 // La usan la pantalla Proyección y el Plan del mes.
 
-type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; incomeId: string | null; income: { category: string } | null }
+type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; incomeId: string | null; income: { category: string; currency?: string } | null }
+export type Currency = "PEN" | "USD"
+const cur = (c: string | null | undefined): Currency => (c === "USD" ? "USD" : "PEN")
+/** Tipo de cambio del mes (el del Plan del mes) para sumar en soles lo que se cobra en dólares. */
+export async function monthRate(yearMonth: string) {
+  return (await prisma.cashPlan.findUnique({ where: { yearMonth }, select: { exchangeRate: true } }))?.exchangeRate ?? 3.45
+}
 
 /** Total de un pago, contando los saldos ("Saldo — …") ya pagados y el saldo que aún falta. */
 function paymentTotal(p: Pay, all: Pay[]) {
@@ -31,14 +37,14 @@ export function parseYearMonth(month: string | null): { monthStart: Date; monthE
   }
 }
 
-export type BalanceRow = { paymentId: string; clientId: string; name: string; concept: string; amount: number; dueDate: string | null; overdue: boolean; isTraining: boolean }
+export type BalanceRow = { paymentId: string; clientId: string; name: string; concept: string; amount: number; currency: Currency; dueDate: string | null; overdue: boolean; isTraining: boolean }
 
 /** Todos los saldos pendientes de pagos parciales, del que vence antes al que vence después. */
 export async function getAllBalances(): Promise<BalanceRow[]> {
   const today = calendarYmd(new Date())
   const rows = await prisma.payment.findMany({
     where: { balanceDue: { gt: 0 }, balancePaidAt: null },
-    select: { id: true, clientId: true, concept: true, balanceDue: true, balanceDueDate: true, client: { select: { firstName: true, lastName: true } }, income: { select: { category: true } } },
+    select: { id: true, clientId: true, concept: true, balanceDue: true, balanceDueDate: true, client: { select: { firstName: true, lastName: true } }, income: { select: { category: true, currency: true } } },
     orderBy: { balanceDueDate: "asc" },
   })
   return rows
@@ -55,6 +61,7 @@ export async function getAllBalances(): Promise<BalanceRow[]> {
         name,
         concept: concept || "Pago parcial",
         amount: Math.round((p.balanceDue ?? 0) * 100) / 100,
+        currency: cur(p.income?.currency),
         dueDate: due,
         overdue: !!due && due < today,
         isTraining: p.income?.category === "PERSONAL_TRAINING",
@@ -74,7 +81,8 @@ async function getPendingBalances(monthStart: Date, monthEnd: Date): Promise<Bal
     .filter((b) => (b.dueDate ? (b.dueDate >= first && b.dueDate <= last) || (isCurrent && b.dueDate < first) : isCurrent))
 }
 
-export type RenewalRow = { id: string; name: string; membershipEnd: Date | null; planName: string; price: number; priceSource: "lastPayment" | "plan"; willSkip: boolean }
+/** price en su moneda; pricePen = en soles (dólares × tipo de cambio del mes) para los totales. */
+export type RenewalRow = { id: string; name: string; membershipEnd: Date | null; planName: string; price: number; currency: Currency; pricePen: number; priceSource: "lastPayment" | "plan"; willSkip: boolean }
 
 /** Campos que necesita renewalPrice(). */
 export const RENEWAL_SELECT = {
@@ -86,7 +94,7 @@ export const RENEWAL_SELECT = {
   payments: {
     where: { method: { not: "EXTENSION" } },
     orderBy: { paidAt: "desc" as const }, take: 30,
-    select: { amount: true, concept: true, paidAt: true, balanceDue: true, incomeId: true, income: { select: { category: true } } },
+    select: { amount: true, concept: true, paidAt: true, balanceDue: true, incomeId: true, income: { select: { category: true, currency: true } } },
   },
 }
 
@@ -100,17 +108,17 @@ type RenewalSource = {
  * Precio de renovación = lo que pagó la última vez por lo que tiene ahora (paquete EP completo, p. ej. 3 packs,
  * o la última membresía), no el precio de lista del plan. Sin pagos registrados, el precio del plan.
  */
-export function renewalPrice(c: RenewalSource): { price: number; planName: string; priceSource: "lastPayment" | "plan"; isTraining: boolean } {
+export function renewalPrice(c: RenewalSource): { price: number; currency: Currency; planName: string; priceSource: "lastPayment" | "plan"; isTraining: boolean } {
   const ep = c.trainingPlans[0] ?? null
   const lastMembership = c.payments.find((p) => p.income?.category === "MEMBERSHIP" && !(p.concept ?? "").startsWith("Saldo"))
   if (ep && (!lastMembership || ep.createdAt >= lastMembership.paidAt)) {
     const linked = ep.incomeId ? c.payments.find((p) => p.incomeId === ep.incomeId) : undefined
-    return { price: linked ? paymentTotal(linked, c.payments) : ep.pricePaid, planName: trainingPlanName(ep), priceSource: "lastPayment", isTraining: true }
+    return { price: linked ? paymentTotal(linked, c.payments) : ep.pricePaid, currency: cur(linked?.income?.currency), planName: trainingPlanName(ep), priceSource: "lastPayment", isTraining: true }
   }
   const planName = c.membershipPlan?.name ?? ""
   return lastMembership
-    ? { price: paymentTotal(lastMembership, c.payments), planName, priceSource: "lastPayment", isTraining: false }
-    : { price: c.membershipPlan?.price ?? 0, planName, priceSource: "plan", isTraining: false }
+    ? { price: paymentTotal(lastMembership, c.payments), currency: cur(lastMembership.income?.currency), planName, priceSource: "lastPayment", isTraining: false }
+    : { price: c.membershipPlan?.price ?? 0, currency: "PEN", planName, priceSource: "plan", isTraining: false }
 }
 
 export async function getRenewalProjection(month: string | null) {
@@ -137,27 +145,31 @@ export async function getRenewalProjection(month: string | null) {
     orderBy: { membershipEnd: "asc" },
   })
 
+  const rate = await monthRate(yearMonth)
+  const toPen = (n: number, c: Currency) => Math.round((c === "USD" ? n * rate : n) * 100) / 100
   const result = clients.map((c) => {
-    const { price, planName, priceSource } = renewalPrice(c)
+    const { price, currency, planName, priceSource } = renewalPrice(c)
     return {
       id: c.id,
       name: [c.firstName, c.lastName, c.firstName2, c.lastName2].filter(Boolean).join(" "),
       membershipEnd: c.membershipEnd,
       planName,
       price,
+      currency,
+      pricePen: toPen(price, currency),
       priceSource,
       willSkip: c.renewalSkips.length > 0,
     }
   })
 
-  const projectedTotal = result.filter((c) => !c.willSkip).reduce((s, c) => s + c.price, 0)
-  const skippedTotal = result.filter((c) => c.willSkip).reduce((s, c) => s + c.price, 0)
+  const projectedTotal = result.filter((c) => !c.willSkip).reduce((s, c) => s + c.pricePen, 0)
+  const skippedTotal = result.filter((c) => c.willSkip).reduce((s, c) => s + c.pricePen, 0)
 
   const [y, m] = yearMonth.split("-")
   const monthLabel = format(new Date(Number(y), Number(m) - 1, 1), "MMMM yyyy", { locale: es })
 
-  const balances = await getPendingBalances(monthStart, monthEnd)
-  const balancesTotal = Math.round(balances.reduce((s, b) => s + b.amount, 0) * 100) / 100
+  const balances = (await getPendingBalances(monthStart, monthEnd)).map((b) => ({ ...b, amountPen: toPen(b.amount, b.currency) }))
+  const balancesTotal = Math.round(balances.reduce((s, b) => s + b.amountPen, 0) * 100) / 100
 
-    return { clients: result as RenewalRow[], projectedTotal, skippedTotal, balances, balancesTotal, monthLabel, yearMonth }
+  return { clients: result as RenewalRow[], projectedTotal, skippedTotal, balances, balancesTotal, monthLabel, yearMonth, exchangeRate: rate }
 }

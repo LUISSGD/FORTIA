@@ -8,7 +8,7 @@ import type { PtRow, PtState } from "@/lib/coaching/pt-panel"
 
 const DAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
 const day = (ymd: string) => `${DAYS[new Date(`${ymd}T12:00:00Z`).getUTCDay()]} ${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
-const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { maximumFractionDigits: 0 })}`
+const money = (n: number, c: string) => `${c === "USD" ? "US$" : "S/"} ${n.toLocaleString("es-PE", { maximumFractionDigits: 0 })}`
 
 const STATE: Record<PtState, { label: string; cls: string }> = {
   ended: { label: "Terminó, sin renovar", cls: "bg-red-100 text-red-800" },
@@ -142,7 +142,7 @@ export default function PtPanel({ rows, trainers, withMoney, initialTrainer }: {
                     </p>
                   )}
                   {r.state !== "ended" && !r.next && r.remaining > 0 && <p className="font-medium text-sky-800">{r.unmarked > 0 ? "Marca la asistencia de las clases pasadas para saber cuántas le quedan" : "Le quedan clases pero no tiene ninguna agendada"}</p>}
-                  {withMoney && (r.state === "renew" || r.state === "ended") && r.price ? <p>Renovación: <b className="text-gray-900">{soles(r.price)}</b></p> : null}
+                  {withMoney && (r.state === "renew" || r.state === "ended") && r.price ? <p>Renovación: <b className="text-gray-900">{money(r.price, r.currency)}</b></p> : null}
                   {follow && <p className="font-medium text-gray-900">{follow}</p>}
                 </div>
               </li>

@@ -58,8 +58,8 @@ type RenewalInput = Parameters<typeof renewalPrice>[0]
 
 /** Monto y nombre del plan a renovar, y si es entrenamiento personal (se renueva por paquete, no con link). */
 export function renewalInfo(c: RenewalInput) {
-  const { price, planName } = renewalPrice(c)
+  const { price, currency, planName } = renewalPrice(c)
   const ep = c.trainingPlans[0] ?? null
   const lastMembership = c.payments.find((p) => p.income?.category === "MEMBERSHIP" && !(p.concept ?? "").startsWith("Saldo"))
-  return { price, planName, personalTraining: !!ep && (!lastMembership || ep.createdAt >= lastMembership.paidAt) }
+  return { price, currency, planName, personalTraining: !!ep && (!lastMembership || ep.createdAt >= lastMembership.paidAt) }
 }

@@ -116,6 +116,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   7 días; "reactivar" solo para stand-by o "no renueva" (7 a 60 días). Cada paso queda en `FollowUp` (ciclo = fecha de
   vencimiento o id del pago con saldo); mensajes editados en `MessageTemplate`. Celulares: `normalizePhone()` (`src/lib/phone.ts`)
   y `whatsappUrl()` (`src/lib/utils.ts`). Precio: `renewalPrice()`, compartido con Proyección.
+  **Moneda:** algunos clientes pagan en dólares (`Income.currency` = USD). `renewalPrice()` devuelve `currency` (la del último pago); Cobranza, Hoy y el
+  panel EP muestran US$ y no suman soles con dólares; Proyección y el Plan del mes suman en soles con `pricePen` (US$ × tipo de cambio del
+  Plan del mes, `monthRate()`, 3.45 por defecto). El bot no recibe a los que pagan en dólares (su link de Culqi cobra en soles).
   **Dos vías que no se mezclan** (pestañas Membresías / Personalizados, `?vista=personalizados`): si `renewalPrice().isTraining`
   (su último plan es un paquete EP), no entra por fecha de membresía; va por clases con `ptStep()` sobre las filas de `getPtPanel()`:
   PRE = estado renew, DUE = terminó hace <7 días, LATE = 7 a 60 días (semanal). `FollowUp` kind "PT", ciclo = id del paquete;

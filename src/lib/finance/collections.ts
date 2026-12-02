@@ -5,6 +5,7 @@ import { normalizePhone } from "@/lib/phone"
 import { whatsappUrl } from "@/lib/utils"
 import { getAllBalances, RENEWAL_SELECT, renewalPrice } from "./renewals"
 import { getPtPanel } from "@/lib/coaching/pt-panel"
+import type { Currency } from "./renewals"
 import { balanceStep, fillMessage, nextAction, ptStep, REACTIVATE_TO, renewalStep, RENEWAL_PRE_DAYS, templateKey, TEMPLATES, type Area, type Kind, type Record_, type Step } from "./collection-rules"
 
 // Cobranza: a quién escribir hoy por su renovación o su saldo, separada en dos vías que no se mezclan:
@@ -25,6 +26,7 @@ export type CollectionItem = {
   dueDate: string | null
   daysLeft: number | null
   amount: number
+  currency: Currency
   standby: boolean
   /** Solo personalizados: clases que le quedan del paquete */
   classesLeft: number | null
@@ -32,7 +34,7 @@ export type CollectionItem = {
 }
 
 const short = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`.replace(/\s+/g, " ").replace(/\s\.$/, "").trim()
-const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+const money = (n: number, c: Currency) => `${c === "USD" ? "US$" : "S/"} ${n.toLocaleString("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 export async function getTemplates() {
   const saved = new Map((await prisma.messageTemplate.findMany()).map((t) => [t.key, t.text]))
@@ -70,18 +72,18 @@ export async function getCollections() {
   const textOf = new Map(templates.map((t) => [t.key, t.text]))
 
   const items: CollectionItem[] = []
-  const waiting: { clientId: string; name: string; date: string; amount: number; area: Area }[] = []
+  const waiting: { clientId: string; name: string; date: string; amount: number; currency: Currency; area: Area }[] = []
   const add = (base: Omit<CollectionItem, "id" | "step" | "waUrl" | "phone"> & { firstName: string; phone: string | null }, natural: Exclude<Step, "PROMISE"> | null) => {
     const { firstName, ...b } = base
     const next = nextAction({ natural, records: recordsOf(b.clientId, b.kind, b.cycleKey), today })
-    if (next.waiting) waiting.push({ clientId: b.clientId, name: b.name, date: next.waiting, amount: b.amount, area: b.area })
+    if (next.waiting) waiting.push({ clientId: b.clientId, name: b.name, date: next.waiting, amount: b.amount, currency: b.currency, area: b.area })
     if (!next.step) return
     const phone = normalizePhone(b.phone)
     const message = fillMessage(textOf.get(templateKey(b.kind, next.step)) ?? "", {
       nombre: firstName.trim(),
       plan: b.plan,
       fecha: b.dueDate ? formatYmdLong(b.dueDate).toLowerCase() : "los próximos días",
-      monto: soles(b.amount),
+      monto: money(b.amount, b.currency),
       clases: b.classesLeft === null ? "" : `${b.classesLeft} ${b.classesLeft === 1 ? "clase" : "clases"}`,
     })
     items.push({ ...b, id: `${b.kind}:${b.cycleKey}:${b.clientId}`, phone, step: next.step, waUrl: phone ? whatsappUrl(phone, message) : null })
@@ -91,23 +93,23 @@ export async function getCollections() {
     const dueDate = calendarYmd(c.membershipEnd!)
     const daysLeft = diffDaysYmd(dueDate, today)
     const skipped = c.renewalSkips.some((s) => s.yearMonth === dueDate.slice(0, 7))
-    const { price, planName, isTraining } = renewalPrice(c)
+    const { price, currency, planName, isTraining } = renewalPrice(c)
     // Su último plan es un paquete personalizado: se cobra por clases, en la vía de personalizados
     if (isTraining) continue
     const natural = renewalStep(daysLeft, !c.isActive || skipped)
     if (skipped && natural === null) continue
-    add({ clientId: c.id, firstName: c.firstName, name: short(c), phone: c.phone, kind: "RENEWAL", area: "MEMBERSHIP", cycleKey: dueDate, plan: planName, dueDate, daysLeft, amount: price, standby: !c.isActive, classesLeft: null }, natural)
+    add({ clientId: c.id, firstName: c.firstName, name: short(c), phone: c.phone, kind: "RENEWAL", area: "MEMBERSHIP", cycleKey: dueDate, plan: planName, dueDate, daysLeft, amount: price, currency, standby: !c.isActive, classesLeft: null }, natural)
   }
   for (const r of pt.rows) {
     const natural = ptStep(r.state, r.state === "ended" && r.daysToLast !== null ? -r.daysToLast : null)
     if (!natural) continue
-    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, standby: false, classesLeft: r.remaining }, natural)
+    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, currency: r.currency, standby: false, classesLeft: r.remaining }, natural)
   }
   for (const b of balances) {
     const c = balanceClients.find((x) => x.id === b.clientId)
     if (!c) continue
     const daysLeft = b.dueDate ? diffDaysYmd(b.dueDate, today) : null
-    add({ clientId: c.id, firstName: c.firstName, name: short(c), phone: c.phone, kind: "BALANCE", area: b.isTraining ? "PT" : "MEMBERSHIP", cycleKey: b.paymentId, plan: b.concept.replace(/^Renovación /, ""), dueDate: b.dueDate, daysLeft, amount: b.amount, standby: !c.isActive, classesLeft: null }, balanceStep(daysLeft))
+    add({ clientId: c.id, firstName: c.firstName, name: short(c), phone: c.phone, kind: "BALANCE", area: b.isTraining ? "PT" : "MEMBERSHIP", cycleKey: b.paymentId, plan: b.concept.replace(/^Renovación /, ""), dueDate: b.dueDate, daysLeft, amount: b.amount, currency: b.currency, standby: !c.isActive, classesLeft: null }, balanceStep(daysLeft))
   }
 
   // Dentro de cada grupo, primero lo más urgente; en "reactivar", los que vencieron hace menos

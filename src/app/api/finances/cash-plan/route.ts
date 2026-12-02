@@ -63,9 +63,9 @@ export async function GET(request: Request) {
     candidates: pending.filter((e) => !inPlan.has(e.id)).map((e) => ({ id: e.id, concept: e.concept, category: e.category, month: e.month, year: e.year, amount: e.amount, currency: e.currency })),
     products,
     renewals: [
-      ...projection.clients.map((c) => ({ name: c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: c.price, willSkip: c.willSkip })),
+      ...projection.clients.map((c) => ({ name: c.currency === "USD" ? `${c.name} (US$ ${c.price})` : c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: c.pricePen, willSkip: c.willSkip })),
       // Saldos por cobrar de pagos parciales: entran como ingreso en su fecha límite
-      ...projection.balances.map((b) => ({ name: b.name, end: b.dueDate, price: b.amount, willSkip: false, kind: "balance" as const })),
+      ...projection.balances.map((b) => ({ name: b.currency === "USD" ? `${b.name} (US$ ${b.amount})` : b.name, end: b.dueDate, price: b.amountPen, willSkip: false, kind: "balance" as const })),
     ],
   })
 }

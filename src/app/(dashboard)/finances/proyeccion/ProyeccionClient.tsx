@@ -13,6 +13,9 @@ interface ClientRow {
   membershipEnd: string
   planName: string
   price: number
+  currency?: "PEN" | "USD"
+  /** En soles (dólares × tipo de cambio del mes): es lo que suman los totales */
+  pricePen?: number
   /** lastPayment = lo que pagó la última vez; plan = precio de lista (sin pagos registrados) */
   priceSource?: "lastPayment" | "plan"
   willSkip: boolean
@@ -24,8 +27,16 @@ interface BalanceRow {
   name: string
   concept: string
   amount: number
+  currency?: "PEN" | "USD"
+  amountPen?: number
   dueDate: string | null
   overdue: boolean
+}
+
+/** Monto en su moneda; si es en dólares, también su equivalente en soles. */
+function Money({ n, currency, pen }: { n: number; currency?: string; pen?: number }) {
+  if (currency !== "USD") return <>S/ {n.toFixed(2)}</>
+  return <>US$ {n.toFixed(2)}<span className="block text-[10px] font-normal text-gray-400">≈ S/ {(pen ?? n).toFixed(2)}</span></>
 }
 
 interface ProjectionData {
@@ -37,6 +48,7 @@ interface ProjectionData {
   skippedTotal: number
   monthLabel: string
   yearMonth: string
+  exchangeRate?: number
 }
 
 function toYearMonth(d: Date) {
@@ -77,8 +89,8 @@ export default function ProyeccionClient() {
       const clients = prev.clients.map((c) =>
         c.id === clientId ? { ...c, willSkip: newSkip } : c
       )
-      const projectedTotal = clients.filter((c) => !c.willSkip).reduce((s, c) => s + c.price, 0)
-      const skippedTotal = clients.filter((c) => c.willSkip).reduce((s, c) => s + c.price, 0)
+      const projectedTotal = clients.filter((c) => !c.willSkip).reduce((s, c) => s + (c.pricePen ?? c.price), 0)
+      const skippedTotal = clients.filter((c) => c.willSkip).reduce((s, c) => s + (c.pricePen ?? c.price), 0)
       return { ...prev, clients, projectedTotal, skippedTotal }
     })
 
@@ -198,7 +210,7 @@ export default function ProyeccionClient() {
                   <td className="px-4 py-3 text-gray-500 text-xs">{c.planName}</td>
                   <td className="px-4 py-3 text-center text-gray-600">{fmtDate(c.membershipEnd)}</td>
                   <td className="px-4 py-3 text-right font-semibold text-green-700">
-                    S/ {c.price.toFixed(2)}
+                    <Money n={c.price} currency={c.currency} pen={c.pricePen} />
                     <span className="block text-[10px] font-normal text-gray-400">{c.priceSource === "plan" ? "precio del plan" : "último pago"}</span>
                   </td>
                   <td className="px-4 py-3 text-center">
@@ -246,7 +258,7 @@ export default function ProyeccionClient() {
                       {b.dueDate ? b.dueDate.slice(8, 10) + "/" + b.dueDate.slice(5, 7) : "—"}
                       {b.overdue && <span className="block text-[10px]">vencido</span>}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold text-green-700">S/ {b.amount.toFixed(2)}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-green-700"><Money n={b.amount} currency={b.currency} pen={b.amountPen} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -278,7 +290,7 @@ export default function ProyeccionClient() {
                     <td className="px-4 py-3 text-gray-400 text-xs line-through">{c.planName}</td>
                     <td className="px-4 py-3 text-center text-gray-400 line-through">{fmtDate(c.membershipEnd)}</td>
                     <td className="px-4 py-3 text-right text-gray-400 line-through">
-                      S/ {c.price.toFixed(2)}
+                      <Money n={c.price} currency={c.currency} pen={c.pricePen} />
                     </td>
                     <td className="px-4 py-3 text-center">
                       <button
