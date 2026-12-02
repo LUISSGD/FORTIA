@@ -39,6 +39,7 @@ export type PtRow = {
   state: PtState
   /** Solo para el administrador */
   price: number | null
+  currency: "PEN" | "USD"
   followUp: FollowUpInfo
   /** Solo para el administrador (para escribirle desde Cobranza) */
   phone: string | null
@@ -120,7 +121,7 @@ export async function getPtPanel({ withMoney }: { withMoney: boolean }) {
       last,
       daysToLast,
       state: ptState({ status: p.status, remaining, daysToLast, renewedOn }),
-      price: withMoney && "payments" in c ? renewalPrice(c as unknown as Parameters<typeof renewalPrice>[0]).price : null,
+      ...(() => { const r = withMoney && "payments" in c ? renewalPrice(c as unknown as Parameters<typeof renewalPrice>[0]) : null; return { price: r ? r.price : null, currency: r?.currency ?? "PEN" } })(),
       followUp: f ? { outcome: f.outcome, at: toYmd(f.at), promise: f.promiseDate ? calendarYmd(f.promiseDate) : null } : null,
       phone: withMoney ? c.phone : null,
       renewedOn,

@@ -40,9 +40,11 @@ export async function buildDigest() {
     today,
     collect: {
       count: toCollect.length,
-      total: toCollect.reduce((s, i) => s + i.amount, 0),
+      // Soles y dólares por separado (no se mezclan)
+      total: toCollect.filter((i) => i.currency !== "USD").reduce((s, i) => s + i.amount, 0),
+      totalUsd: toCollect.filter((i) => i.currency === "USD").reduce((s, i) => s + i.amount, 0),
       promises: toCollect.filter((i) => i.step === "PROMISE").length,
-      top: toCollect.slice(0, 5).map((i) => ({ clientId: i.clientId, name: i.name, amount: i.amount, daysLeft: i.daysLeft })),
+      top: toCollect.slice(0, 5).map((i) => ({ clientId: i.clientId, name: i.name, amount: i.amount, currency: i.currency, daysLeft: i.daysLeft })),
     },
     classes: splitClasses(classes, today),
     leads: leadData.leads.filter((l) => l.alert),

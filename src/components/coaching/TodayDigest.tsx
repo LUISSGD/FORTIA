@@ -49,8 +49,8 @@ export default function TodayDigest({ d }: { d: Digest }) {
 
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <Block title="💰 Por cobrar" count={d.collect.count} href="/finances/cobranza" cta="Cobranza" tone="bg-emerald-100 text-emerald-800" empty="No hay cobros pendientes hoy.">
-          <li className="text-sm font-semibold text-emerald-700">{soles(d.collect.total)}{d.collect.promises > 0 && <span className="ml-2 font-normal text-violet-700">{d.collect.promises} prometió pagar hoy</span>}</li>
-          {d.collect.top.map((c, k) => <li key={k} className={row}><span className={left}>{c.name}</span><span className={right}>{soles(c.amount)} · {due(c.daysLeft) || "sin fecha"}</span></li>)}
+          <li className="text-sm font-semibold text-emerald-700">{soles(d.collect.total)}{d.collect.totalUsd > 0 && ` + US$ ${d.collect.totalUsd.toLocaleString("es-PE")}`}{d.collect.promises > 0 && <span className="ml-2 font-normal text-violet-700">{d.collect.promises} prometió pagar hoy</span>}</li>
+          {d.collect.top.map((c, k) => <li key={k} className={row}><span className={left}>{c.name}</span><span className={right}>{c.currency === "USD" ? `US$ ${c.amount.toLocaleString("es-PE")}` : soles(c.amount)} · {due(c.daysLeft) || "sin fecha"}</span></li>)}
           {more(d.collect.count, d.collect.top.length)}
         </Block>
 

@@ -28,6 +28,8 @@ export async function GET(req: Request) {
       const c = byId.get(i.clientId)
       if (!c) return []
       const r = renewalInfo(c)
+      // Pagan en dólares: el link de Culqi cobra en soles, así que se los deja a Luis
+      if (r.currency === "USD") return []
       return [{
         clientId: i.clientId, firstName: c.firstName.trim(), lastName: c.lastName.trim(), phone: i.phone,
         step: i.step, cycleKey: i.cycleKey, dueDate: i.dueDate, daysLeft: i.daysLeft, standby: i.standby,

@@ -14,14 +14,20 @@ import type { Area } from "@/lib/finance/collection-rules"
 type Data = {
   today: string
   items: CollectionItem[]
-  waiting: { clientId: string; name: string; date: string; amount: number; area: Area }[]
+  waiting: { clientId: string; name: string; date: string; amount: number; currency: string; area: Area }[]
   templates: { key: string; label: string; text: string; edited: boolean }[]
   totalActive: number
   noPhone: { id: string; name: string; phone: string }[]
   recent: { id: string; name: string; step: string; kind: string; outcome: string; at: string; by: string | null }[]
 }
 
-const soles = (n: number) => `S/ ${n.toLocaleString("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+const money = (n: number, c?: string) => `${c === "USD" ? "US$" : "S/"} ${n.toLocaleString("es-PE", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+/** Suma por moneda: "S/ 1,200 + US$ 140" (no se mezclan soles con dólares). */
+const totals = (list: { amount: number; currency?: string }[]) => {
+  const pen = list.filter((i) => i.currency !== "USD").reduce((s, i) => s + i.amount, 0)
+  const usd = list.filter((i) => i.currency === "USD").reduce((s, i) => s + i.amount, 0)
+  return [pen || !usd ? money(pen) : null, usd ? money(usd, "USD") : null].filter(Boolean).join(" + ")
+}
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
 const URL_ = "/api/finances/collections"
 
@@ -110,7 +116,6 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
   const pending = (a: Area) => data.items.filter((i) => i.area === a && i.step !== "REACTIVATE")
   const mine = data.items.filter((i) => i.area === area)
   const toCollect = pending(area)
-  const total = toCollect.reduce((s, i) => s + i.amount, 0)
   const areaInfo = AREAS.find((a) => a.key === area)!
 
   return (
@@ -120,7 +125,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Cobranza de hoy</h1>
             <p className="text-sm text-gray-500">
-              {toCollect.length ? <><b className="text-gray-800">{toCollect.length}</b> por cobrar · <b className="text-gray-800">{soles(total)}</b></> : `No tienes cobros de ${areaInfo.label.toLowerCase()} pendientes hoy 🎉`}
+              {toCollect.length ? <><b className="text-gray-800">{toCollect.length}</b> por cobrar · <b className="text-gray-800">{totals(toCollect)}</b></> : `No tienes cobros de ${areaInfo.label.toLowerCase()} pendientes hoy 🎉`}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -137,7 +142,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
               <button key={a.key} type="button" role="tab" aria-selected={on} onClick={() => pick(a.key)}
                 className={cn("rounded-xl border bg-white px-3 py-2.5 text-left transition-colors", on ? "border-gray-900 ring-1 ring-gray-900" : "border-gray-200 hover:border-gray-400")}>
                 <p className="text-sm font-bold text-gray-900">{a.label}</p>
-                <p className="text-xs text-gray-500"><b className="tabular-nums text-gray-800">{list.length}</b> por cobrar · {soles(list.reduce((s, i) => s + i.amount, 0))}</p>
+                <p className="text-xs text-gray-500"><b className="tabular-nums text-gray-800">{list.length}</b> por cobrar · {totals(list)}</p>
               </button>
             )
           })}
@@ -171,7 +176,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
                         <p className="truncate text-xs text-gray-500">{i.kind === "BALANCE" ? "Saldo · " : ""}{i.plan || "Sin plan"}</p>
                         <p className={cn("text-xs font-medium", g.tone)}>{i.dueDate && i.kind !== "PT" ? `${dm(i.dueDate)} · ` : ""}{when(i)}</p>
                       </Link>
-                      {i.amount > 0 && <p className="shrink-0 text-sm font-bold tabular-nums text-gray-900">{soles(i.amount)}</p>}
+                      {i.amount > 0 && <p className="shrink-0 text-sm font-bold tabular-nums text-gray-900">{money(i.amount, i.currency)}</p>}
                     </div>
 
                     {asking === i.id ? (
@@ -215,7 +220,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
             <summary className="cursor-pointer text-sm font-semibold text-gray-700">Prometieron pagar más adelante · {data.waiting.filter((w) => w.area === area).length}</summary>
             <ul className="mt-2 space-y-1 text-sm">
               {data.waiting.filter((w) => w.area === area).map((w, k) => (
-                <li key={k} className="flex justify-between gap-2"><Link href={`/coaching/clients/${w.clientId}?tab=membership`} className="truncate hover:text-orange-600">{w.name}</Link><span className="shrink-0 text-gray-500">{dm(w.date)} · {soles(w.amount)}</span></li>
+                <li key={k} className="flex justify-between gap-2"><Link href={`/coaching/clients/${w.clientId}?tab=membership`} className="truncate hover:text-orange-600">{w.name}</Link><span className="shrink-0 text-gray-500">{dm(w.date)} · {money(w.amount, w.currency)}</span></li>
               ))}
             </ul>
           </details>
