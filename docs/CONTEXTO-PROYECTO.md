@@ -111,6 +111,14 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   en dólares). Renovaciones: `getRenewalProjection()` en `src/lib/finance/renewals.ts` (compartida con Proyección).
   `getRenewalProjection()` también devuelve los **saldos por cobrar** (pagos parciales que vencen en el mes; en el mes
   actual, también los vencidos): se suman al Proyectado y entran como ingreso en el Plan del mes.
+- **Renovaciones** (`/finances/renovaciones`; reemplaza a Proyección, que redirige aquí; módulo de staff `projection`): cada plan pagado es un
+  **ciclo** (membresía = pago con su período; personalizado = paquete del inicio a su última clase agendada; sin saldos ni pagos de paquetes ya contados).
+  Renovar = la siguiente compra del mismo cliente; demora = días entre el fin del plan y ese pago. `getRenewalCycles()` (`src/lib/finance/renewal-cycles.ts`)
+  y reglas puras en `renewal-rules.ts`: estados `renewalStatus()` (renovó antes / a tiempo ≤3 días / tarde; por vencer; vencido sin pagar ≤30 días;
+  no renovó = >30 días, stand-by o marcado "no renueva" con `RenewalProjectionSkip`) e indicadores `renewalSummary()` (tasa = renovaron ÷ resueltos,
+  mediana de días, días sin plan, tramos de demora, sube/baja de plan). Montos en su moneda; totales en soles con `monthRate()`. Filtros: mes de
+  vencimiento, tipo, entrenador, estado y búsqueda; tabla mes a mes. Avisa fechas dudosas (pago en el futuro, renovó >2 meses antes).
+  `getRenewalProjection()` sigue existiendo para el Plan del mes.
 - **Cobranza** (`/finances/cobranza`, solo ADMIN): a quién escribir hoy por renovación o saldo, con el WhatsApp ya escrito
   (lo envía Luis, salvo lo que envía el bot de WhatsApp: ver abajo). Reglas puras en `src/lib/finance/collection-rules.ts`: activo vencido = se cobra cada
   7 días; "reactivar" solo para stand-by o "no renueva" (7 a 60 días). Cada paso queda en `FollowUp` (ciclo = fecha de

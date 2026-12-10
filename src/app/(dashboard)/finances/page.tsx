@@ -55,8 +55,8 @@ export default async function FinancesPage() {
           <h2 className="text-xl font-semibold">Resumen del mes</h2>
           {!isUser && (
             <div className="flex gap-2">
-              <Link href="/finances/proyeccion">
-                <Button variant="outline" className="gap-2"><LineChart className="h-4 w-4" />Proyección</Button>
+              <Link href="/finances/renovaciones">
+                <Button variant="outline" className="gap-2"><LineChart className="h-4 w-4" />Renovaciones</Button>
               </Link>
               <Link href="/finances/reports">
                 <Button variant="outline" className="gap-2"><BarChart2 className="h-4 w-4" />Ver reportes</Button>
