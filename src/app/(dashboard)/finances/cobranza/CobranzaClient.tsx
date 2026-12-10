@@ -14,7 +14,8 @@ import type { Area } from "@/lib/finance/collection-rules"
 type Data = {
   today: string
   items: CollectionItem[]
-  waiting: { clientId: string; name: string; date: string; amount: number; currency: string; area: Area }[]
+  waiting: CollectionItem[]
+  contacted: CollectionItem[]
   templates: { key: string; label: string; text: string; edited: boolean }[]
   totalActive: number
   noPhone: { id: string; name: string; phone: string }[]
@@ -47,6 +48,9 @@ const GROUPS: { key: string; title: string; hint?: string; tone: string; area?: 
   { key: "pre", title: "Vence en los próximos 5 días", tone: "text-amber-600", match: (i) => i.kind === "RENEWAL" && i.step === "PRE" },
   { key: "reactivate", title: "Para reactivar", hint: "En stand-by o marcados como no renueva. Vencieron hace 7 a 60 días.", tone: "text-sky-700", match: (i) => i.step === "REACTIVATE" },
 ]
+
+const daysTo = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
+type Mode = "today" | "waiting" | "contacted"
 
 const clases = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`
 
@@ -114,9 +118,63 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
     window.history.replaceState(null, "", url)
   }
   const pending = (a: Area) => data.items.filter((i) => i.area === a && i.step !== "REACTIVATE")
+  const open = (a: Area) => [...pending(a), ...data.waiting.filter((i) => i.area === a), ...data.contacted.filter((i) => i.area === a)]
   const mine = data.items.filter((i) => i.area === area)
   const toCollect = pending(area)
+  const waitingHere = data.waiting.filter((i) => i.area === area)
+  const contactedHere = data.contacted.filter((i) => i.area === area)
   const areaInfo = AREAS.find((a) => a.key === area)!
+
+  const card = (i: CollectionItem, tone: string, mode: Mode) => (
+    <li key={i.id} className={cn("rounded-xl border bg-white p-3 space-y-2", mode === "waiting" ? "border-violet-200" : "border-gray-200", busy === i.id && "opacity-50")}>
+      <div className="flex items-start justify-between gap-3">
+        <Link href={`/coaching/clients/${i.clientId}?tab=membership`} className="min-w-0">
+          <p className="truncate text-sm font-semibold text-gray-900">
+            {i.name}
+            {i.standby && <span className="ml-1.5 rounded bg-gray-100 px-1 text-[10px] font-normal text-gray-500">stand-by</span>}
+          </p>
+          <p className="truncate text-xs text-gray-500">{i.kind === "BALANCE" ? "Saldo · " : ""}{i.plan || "Sin plan"}</p>
+          <p className={cn("text-xs font-medium", tone)}>{i.dueDate && i.kind !== "PT" ? `${dm(i.dueDate)} · ` : ""}{when(i)}</p>
+          {mode === "waiting" && i.promiseDate && (
+            <p className="text-xs font-semibold text-violet-700">🤝 Prometió pagar el {dm(i.promiseDate)} · {(() => { const d = daysTo(data.today, i.promiseDate); return d === 1 ? "mañana" : `en ${d} días` })()}</p>
+          )}
+          {mode !== "waiting" && i.lastContact && <p className="text-[11px] text-gray-500">✉️ Le escribiste el {dm(i.lastContact)}</p>}
+        </Link>
+        {i.amount > 0 && <p className="shrink-0 text-sm font-bold tabular-nums text-gray-900">{money(i.amount, i.currency)}</p>}
+      </div>
+
+      {asking === i.id ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
+          <span className="font-medium text-emerald-900">¿Le enviaste el mensaje?</span>
+          <span className="flex gap-2">
+            <Btn size="sm" disabled={busy === i.id} onClick={() => record(i, "SENT", "Registrado ✓")}>Sí</Btn>
+            <Btn size="sm" variant="outline" onClick={() => setAsking(null)}>No</Btn>
+          </span>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {i.waUrl ? (
+            // En una promesa no se registra el envío: así no se pierde la fecha prometida
+            <a href={i.waUrl} target="_blank" rel="noreferrer" onClick={() => mode !== "waiting" && setAsking(i.id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">WhatsApp</a>
+          ) : (
+            <PhoneInput clientId={i.clientId} initial="" compact onSaved={load} />
+          )}
+          {mode === "today" && <Btn size="sm" variant="outline" disabled={busy === i.id} onClick={() => record(i, "SENT", "Registrado ✓")}>Ya le escribí</Btn>}
+          <Btn size="sm" variant="outline" disabled={busy === i.id} onClick={() => setPromise(i)}>{mode === "waiting" || i.step === "PROMISE" ? "Cambiar fecha" : "Prometió pagar"}</Btn>
+          <Link href={`/coaching/clients/${i.clientId}?tab=${i.kind === "BALANCE" ? "payments" : "membership"}`}><Btn size="sm" variant="outline">Registrar pago</Btn></Link>
+          {i.kind === "RENEWAL" && i.step !== "REACTIVATE" && i.dueDate && (
+            <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿${i.name} no renueva? También se marca en Renovaciones.`) && post({ action: "noRenew", clientId: i.clientId, dueDate: i.dueDate }, "Marcado: no renueva")}>No renueva</Btn>
+          )}
+          {i.kind === "PT" && (
+            <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿${i.name} no renueva su paquete personalizado? Ya no aparecerá por este paquete.`) && record(i, "DISMISSED", "Marcado: no renueva")}>No renueva</Btn>
+          )}
+          {(i.step === "REACTIVATE" || (i.kind === "BALANCE" && mode !== "today")) && (
+            <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿No volver a mostrar a ${i.name} por este cobro?`) && record(i, "DISMISSED", "Ya no aparecerá")}>No escribirle</Btn>
+          )}
+        </div>
+      )}
+    </li>
+  )
 
   return (
     <main className="flex-1 p-3 md:p-6">
@@ -125,7 +183,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
           <div>
             <h1 className="text-xl font-bold text-gray-900">Cobranza de hoy</h1>
             <p className="text-sm text-gray-500">
-              {toCollect.length ? <><b className="text-gray-800">{toCollect.length}</b> por cobrar · <b className="text-gray-800">{totals(toCollect)}</b></> : `No tienes cobros de ${areaInfo.label.toLowerCase()} pendientes hoy 🎉`}
+              {toCollect.length ? <><b className="text-gray-800">{toCollect.length}</b> para escribir hoy · <b className="text-gray-800">{totals(toCollect)}</b></> : `Hoy no tienes a quién escribir en ${areaInfo.label.toLowerCase()} 🎉`}
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -142,12 +200,24 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
               <button key={a.key} type="button" role="tab" aria-selected={on} onClick={() => pick(a.key)}
                 className={cn("rounded-xl border bg-white px-3 py-2.5 text-left transition-colors", on ? "border-gray-900 ring-1 ring-gray-900" : "border-gray-200 hover:border-gray-400")}>
                 <p className="text-sm font-bold text-gray-900">{a.label}</p>
-                <p className="text-xs text-gray-500"><b className="tabular-nums text-gray-800">{list.length}</b> por cobrar · {totals(list)}</p>
+                <p className="text-xs text-gray-500"><b className="tabular-nums text-gray-800">{open(a.key).length}</b> por cobrar · {totals(open(a.key))}</p>
+                <p className="text-[11px] text-gray-400">{list.length} para escribir hoy</p>
               </button>
             )
           })}
         </div>
         <p className="-mt-2 text-[11px] text-gray-500">{areaInfo.hint}{area === "PT" && <> El detalle de clases está en <Link href="/training-plans" className="underline">Entrena. Personal</Link>.</>}</p>
+
+        {/* Todo lo que está por cobrar en esta pestaña: nada queda escondido */}
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {([["Escribir hoy", toCollect, "text-red-700", "#hoy"], ["Prometieron pagar", waitingHere, "text-violet-700", "#prometieron"], ["Esperando respuesta", contactedHere, "text-sky-700", "#esperando"]] as const).map(([label, list, tone, href]) => (
+            <a key={label} href={href} className="rounded-xl border border-gray-200 bg-white px-2 py-2">
+              <p className={cn("text-[11px] font-semibold", tone)}>{label}</p>
+              <p className="text-lg font-bold tabular-nums text-gray-900">{list.length}</p>
+              <p className="text-[11px] tabular-nums text-gray-500">{list.length ? totals(list) : "—"}</p>
+            </a>
+          ))}
+        </div>
 
         {data.noPhone.length > 0 && (
           <button onClick={() => setPhones(true)} className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
@@ -155,6 +225,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
           </button>
         )}
 
+        <span id="hoy" />
         {GROUPS.filter((g) => !g.area || g.area === area).map((g) => {
           const rows = mine.filter(g.match)
           if (!rows.length) return null
@@ -164,66 +235,29 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
                 <h2 className={cn("text-sm font-bold", g.tone)}>{g.title} · {rows.length}</h2>
                 {g.hint && <p className="text-[11px] text-gray-500">{g.hint}</p>}
               </div>
-              <ul className="space-y-2">
-                {rows.map((i) => (
-                  <li key={i.id} className={cn("rounded-xl border border-gray-200 bg-white p-3 space-y-2", busy === i.id && "opacity-50")}>
-                    <div className="flex items-start justify-between gap-3">
-                      <Link href={`/coaching/clients/${i.clientId}?tab=membership`} className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-gray-900">
-                          {i.name}
-                          {i.standby && <span className="ml-1.5 rounded bg-gray-100 px-1 text-[10px] font-normal text-gray-500">stand-by</span>}
-                        </p>
-                        <p className="truncate text-xs text-gray-500">{i.kind === "BALANCE" ? "Saldo · " : ""}{i.plan || "Sin plan"}</p>
-                        <p className={cn("text-xs font-medium", g.tone)}>{i.dueDate && i.kind !== "PT" ? `${dm(i.dueDate)} · ` : ""}{when(i)}</p>
-                      </Link>
-                      {i.amount > 0 && <p className="shrink-0 text-sm font-bold tabular-nums text-gray-900">{money(i.amount, i.currency)}</p>}
-                    </div>
-
-                    {asking === i.id ? (
-                      <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
-                        <span className="font-medium text-emerald-900">¿Le enviaste el mensaje?</span>
-                        <span className="flex gap-2">
-                          <Btn size="sm" disabled={busy === i.id} onClick={() => record(i, "SENT", "Registrado ✓")}>Sí</Btn>
-                          <Btn size="sm" variant="outline" onClick={() => setAsking(null)}>No</Btn>
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {i.waUrl ? (
-                          <a href={i.waUrl} target="_blank" rel="noreferrer" onClick={() => setAsking(i.id)} className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">WhatsApp</a>
-                        ) : (
-                          <PhoneInput clientId={i.clientId} initial="" compact onSaved={load} />
-                        )}
-                        <Btn size="sm" variant="outline" disabled={busy === i.id} onClick={() => record(i, "SENT", "Registrado ✓")}>Ya le escribí</Btn>
-                        <Btn size="sm" variant="outline" disabled={busy === i.id} onClick={() => setPromise(i)}>Prometió pagar</Btn>
-                        <Link href={`/coaching/clients/${i.clientId}?tab=${i.kind === "BALANCE" ? "payments" : "membership"}`}><Btn size="sm" variant="outline">Registrar pago</Btn></Link>
-                        {i.kind === "RENEWAL" && i.step !== "REACTIVATE" && i.dueDate && (
-                          <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿${i.name} no renueva? También se marca en la Proyección.`) && post({ action: "noRenew", clientId: i.clientId, dueDate: i.dueDate }, "Marcado: no renueva")}>No renueva</Btn>
-                        )}
-                        {i.kind === "PT" && i.step !== "PROMISE" && (
-                          <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿${i.name} no renueva su paquete personalizado? Ya no aparecerá por este paquete.`) && record(i, "DISMISSED", "Marcado: no renueva")}>No renueva</Btn>
-                        )}
-                        {i.step === "REACTIVATE" && (
-                          <Btn size="sm" variant="ghost" disabled={busy === i.id} onClick={() => confirm(`¿No volver a mostrar a ${i.name} por este vencimiento?`) && record(i, "DISMISSED", "Ya no aparecerá")}>No escribirle</Btn>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <ul className="space-y-2">{rows.map((i) => card(i, g.tone, "today"))}</ul>
             </section>
           )
         })}
 
-        {data.waiting.some((w) => w.area === area) && (
-          <details className="rounded-xl border border-gray-200 bg-white px-4 py-3">
-            <summary className="cursor-pointer text-sm font-semibold text-gray-700">Prometieron pagar más adelante · {data.waiting.filter((w) => w.area === area).length}</summary>
-            <ul className="mt-2 space-y-1 text-sm">
-              {data.waiting.filter((w) => w.area === area).map((w, k) => (
-                <li key={k} className="flex justify-between gap-2"><Link href={`/coaching/clients/${w.clientId}?tab=membership`} className="truncate hover:text-orange-600">{w.name}</Link><span className="shrink-0 text-gray-500">{dm(w.date)} · {money(w.amount, w.currency)}</span></li>
-              ))}
-            </ul>
-          </details>
+        {waitingHere.length > 0 && (
+          <section id="prometieron" className="space-y-2 scroll-mt-20">
+            <div>
+              <h2 className="text-sm font-bold text-violet-700">Prometieron pagar · {waitingHere.length} · {totals(waitingHere)}</h2>
+              <p className="text-[11px] text-gray-500">Ordenados por la fecha que prometieron. Si te dan otra fecha, toca "Cambiar fecha". El día prometido suben a "Hoy prometieron pagar".</p>
+            </div>
+            <ul className="space-y-2">{waitingHere.map((i) => card(i, "text-gray-600", "waiting"))}</ul>
+          </section>
+        )}
+
+        {contactedHere.length > 0 && (
+          <section id="esperando" className="space-y-2 scroll-mt-20">
+            <div>
+              <h2 className="text-sm font-bold text-sky-700">Ya les escribiste, esperando respuesta · {contactedHere.length} · {totals(contactedHere)}</h2>
+              <p className="text-[11px] text-gray-500">Todavía no pagan ni prometieron fecha. Los vencidos vuelven arriba a la semana de tu último mensaje.</p>
+            </div>
+            <ul className="space-y-2">{contactedHere.map((i) => card(i, "text-gray-600", "contacted"))}</ul>
+          </section>
         )}
 
         {data.recent.length > 0 && (
@@ -241,7 +275,7 @@ export default function CobranzaClient({ initialArea }: { initialArea: Area }) {
         )}
       </div>
 
-      {promise && <PromiseModal item={promise} today={data.today} onClose={() => setPromise(null)} onSave={(d) => record(promise, "PROMISED", "Volverá a aparecer ese día", d).then((ok) => ok && setPromise(null))} />}
+      {promise && <PromiseModal item={promise} today={data.today} onClose={() => setPromise(null)} onSave={(d) => record(promise, "PROMISED", "Fecha de pago guardada", d).then((ok) => ok && setPromise(null))} />}
       {phones && (
         <Modal open onClose={() => { setPhones(false); load() }} title={`Celulares por completar · ${data.noPhone.length}`}>
           <p className="mb-3 text-xs text-gray-500">Escribe el celular y pasa al siguiente: se guarda solo. Para otro país, empieza con + y el código.</p>
@@ -296,11 +330,12 @@ function PhoneInput({ clientId, initial, compact, onSaved }: { clientId: string;
 }
 
 function PromiseModal({ item, today, onClose, onSave }: { item: CollectionItem; today: string; onClose: () => void; onSave: (ymd: string) => void }) {
-  const [date, setDate] = useState("")
+  const [date, setDate] = useState(item.promiseDate && item.promiseDate > today ? item.promiseDate : "")
   return (
     <Modal open onClose={onClose} title={`${item.name}: ¿cuándo prometió pagar?`}>
       <div className="space-y-3">
-        <Field label="Fecha" hint="Ese día vuelve a aparecer en Cobranza.">
+        {item.promiseDate && <p className="text-sm text-gray-600">Fecha que había prometido: <b>{dm(item.promiseDate)}</b></p>}
+        <Field label="Nueva fecha" hint="Sigue en la lista, en “Prometieron pagar”. Ese día sube a “Hoy prometieron pagar”.">
           <Input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} autoFocus />
         </Field>
         <div className="flex justify-end gap-2">

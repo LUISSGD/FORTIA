@@ -28,6 +28,10 @@ export type CollectionItem = {
   amount: number
   currency: Currency
   standby: boolean
+  /** Fecha en que prometió pagar (si hay una promesa registrada en este ciclo) */
+  promiseDate: string | null
+  /** Último día en que se le escribió por este ciclo */
+  lastContact: string | null
   /** Solo personalizados: clases que le quedan del paquete */
   classesLeft: number | null
   waUrl: string | null
@@ -72,21 +76,33 @@ export async function getCollections() {
   const textOf = new Map(templates.map((t) => [t.key, t.text]))
 
   const items: CollectionItem[] = []
-  const waiting: { clientId: string; name: string; date: string; amount: number; currency: Currency; area: Area }[] = []
-  const add = (base: Omit<CollectionItem, "id" | "step" | "waUrl" | "phone"> & { firstName: string; phone: string | null }, natural: Exclude<Step, "PROMISE"> | null) => {
+  // Nadie se pierde: lo de hoy (items), los que prometieron pagar más adelante (waiting) y a quienes ya se les escribió
+  // y no han pagado (contacted). Los dos últimos se muestran en la misma lista, más abajo.
+  const waiting: CollectionItem[] = []
+  const contacted: CollectionItem[] = []
+  const add = (base: Omit<CollectionItem, "id" | "step" | "waUrl" | "phone" | "promiseDate" | "lastContact"> & { firstName: string; phone: string | null }, natural: Exclude<Step, "PROMISE"> | null) => {
     const { firstName, ...b } = base
-    const next = nextAction({ natural, records: recordsOf(b.clientId, b.kind, b.cycleKey), today })
-    if (next.waiting) waiting.push({ clientId: b.clientId, name: b.name, date: next.waiting, amount: b.amount, currency: b.currency, area: b.area })
-    if (!next.step) return
+    const recs = recordsOf(b.clientId, b.kind, b.cycleKey)
+    const next = nextAction({ natural, records: recs, today })
+    const dismissed = recs.some((r) => r.outcome === "DISMISSED")
+    const lastContact = recs.filter((r) => r.outcome === "SENT").map((r) => r.atYmd).sort().at(-1) ?? null
+    const promise = recs.filter((r) => r.outcome === "PROMISED" && r.promiseYmd).sort((x, y) => y.atYmd.localeCompare(x.atYmd) || y.promiseYmd!.localeCompare(x.promiseYmd!))[0]
+    if (!next.step && !next.waiting && (!natural || dismissed)) return
+    // Mensaje: el del paso de hoy; si está esperando, el recordatorio que corresponde a su fecha
+    const msgStep: Step = next.step ?? natural ?? (b.daysLeft !== null && b.daysLeft > 0 ? "PRE" : "LATE")
     const phone = normalizePhone(b.phone)
-    const message = fillMessage(textOf.get(templateKey(b.kind, next.step)) ?? "", {
+    const message = fillMessage(textOf.get(templateKey(b.kind, msgStep)) ?? "", {
       nombre: firstName.trim(),
       plan: b.plan,
       fecha: b.dueDate ? formatYmdLong(b.dueDate).toLowerCase() : "los próximos días",
       monto: money(b.amount, b.currency),
       clases: b.classesLeft === null ? "" : `${b.classesLeft} ${b.classesLeft === 1 ? "clase" : "clases"}`,
     })
-    items.push({ ...b, id: `${b.kind}:${b.cycleKey}:${b.clientId}`, phone, step: next.step, waUrl: phone ? whatsappUrl(phone, message) : null })
+    const item = { ...b, id: `${b.kind}:${b.cycleKey}:${b.clientId}`, phone, waUrl: phone ? whatsappUrl(phone, message) : null, promiseDate: promise?.promiseYmd ?? null, lastContact }
+    // step = el registro que se actualiza al tocar los botones (en una promesa, la misma promesa, para cambiarle la fecha)
+    if (next.step) items.push({ ...item, step: next.step })
+    else if (next.waiting) waiting.push({ ...item, step: (promise?.step ?? msgStep) as Step, promiseDate: next.waiting })
+    else contacted.push({ ...item, step: natural! })
   }
 
   for (const c of clients) {
@@ -115,7 +131,8 @@ export async function getCollections() {
   // Dentro de cada grupo, primero lo más urgente; en "reactivar", los que vencieron hace menos
   // En personalizados por terminar, primero a quien le quedan menos clases
   items.sort((a, b) => (a.kind === "PT" && b.kind === "PT" && a.step === "PRE" && b.step === "PRE" ? (a.classesLeft ?? 0) - (b.classesLeft ?? 0) : a.step === "REACTIVATE" && b.step === "REACTIVATE" ? (b.daysLeft ?? 0) - (a.daysLeft ?? 0) : (a.daysLeft ?? -999) - (b.daysLeft ?? -999)))
-  waiting.sort((a, b) => a.date.localeCompare(b.date))
+  waiting.sort((a, b) => a.promiseDate!.localeCompare(b.promiseDate!))
+  contacted.sort((a, b) => (a.lastContact ?? "").localeCompare(b.lastContact ?? ""))
 
   const [noPhone, recent] = await Promise.all([
     prisma.client.findMany({ where: { isActive: true, partnerOfId: null }, select: { id: true, firstName: true, lastName: true, phone: true }, orderBy: { firstName: "asc" } }),
@@ -126,6 +143,7 @@ export async function getCollections() {
     today,
     items,
     waiting,
+    contacted,
     templates,
     totalActive: noPhone.length,
     noPhone: noPhone.filter((c) => !normalizePhone(c.phone)).map((c) => ({ id: c.id, name: short(c), phone: c.phone ?? "" })),
