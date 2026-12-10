@@ -79,7 +79,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
     por alumno (el vigente o el último terminado hace ≤45 días), quedan = total − clases marcadas, filtro por entrenador
     (`?entrenador=`). Estados (`ptState()`): terminó sin renovar, por renovar (≤2 clases o última clase en ≤7 días), revisar (su última
     clase agendada ya pasó y le quedan más), renovó (≤14 días), al día. El admin ve monto de renovación y lo hecho en Cobranza; el staff no.
-  - Entrenador asignado: `Client.trainer` ∈ `TRAINERS` (Julio, Piero) con colores en `src/lib/trainers.ts`;
+  - Entrenador asignado: `Client.trainer` ∈ `TRAINERS` (Julio, Piero, Prissila) con colores en `src/lib/trainers.ts`;
     se ve en las agendas y en Hoy.
 - **Parejas**: la 2ª persona tiene su propia ficha con `Client.partnerOfId` → ficha principal, que conserva
   membresía, plan EP y pagos compartidos (`sharedOwnerId()`); no se duplica en la lista de Clientes.
