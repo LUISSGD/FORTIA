@@ -122,7 +122,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
 - **Cobranza** (`/finances/cobranza`, solo ADMIN): a quién escribir hoy por renovación o saldo, con el WhatsApp ya escrito
   (lo envía Luis, salvo lo que envía el bot de WhatsApp: ver abajo). Reglas puras en `src/lib/finance/collection-rules.ts`: activo vencido = se cobra cada
   7 días; "reactivar" solo para stand-by o "no renueva" (7 a 60 días). Cada paso queda en `FollowUp` (ciclo = fecha de
-  vencimiento o id del pago con saldo); mensajes editados en `MessageTemplate`. Celulares: `normalizePhone()` (`src/lib/phone.ts`)
+  vencimiento o id del pago con saldo); mensajes editados en `MessageTemplate`. **Nada queda escondido:** `getCollections()` devuelve `items` (escribir hoy), `waiting`
+  (prometieron pagar más adelante, como tarjetas completas con "Cambiar fecha": se reescribe la misma promesa) y `contacted` (ya se les escribió y no
+  pagan ni prometieron); la pantalla los muestra en la misma lista con un resumen de los tres arriba. Celulares: `normalizePhone()` (`src/lib/phone.ts`)
   y `whatsappUrl()` (`src/lib/utils.ts`). Precio: `renewalPrice()`, compartido con Proyección.
   **Moneda:** algunos clientes pagan en dólares (`Income.currency` = USD). `renewalPrice()` devuelve `currency` (la del último pago); Cobranza, Hoy y el
   panel EP muestran US$ y no suman soles con dólares; Proyección y el Plan del mes suman en soles con `pricePen` (US$ × tipo de cambio del
