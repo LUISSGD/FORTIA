@@ -84,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Finanzas",
     items: [
       { href: "/finances", label: "Resumen", icon: DollarSign, exact: true },
+      { href: "/finances/renovaciones", label: "Renovaciones", icon: TrendingUp },
       { href: "/finances/cobranza", label: "Cobranza", icon: HandCoins },
       { href: "/coaching/vencimientos", label: "Vencimientos", icon: CalendarClock },
       { href: "/memberships", label: "Membresías", icon: CreditCard },
@@ -91,7 +92,6 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/finances/monthly-expenses", label: "Gastos", icon: ClipboardList },
       { href: "/finances/obligaciones", label: "Obligaciones", icon: AlertCircle },
       { href: "/finances/plan", label: "Plan del mes", icon: Target },
-      { href: "/finances/proyeccion", label: "Proyección", icon: TrendingUp },
       { href: "/coaching/messages", label: "Mensajes", icon: MessageSquare },
     ],
   },

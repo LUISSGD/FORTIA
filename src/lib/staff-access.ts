@@ -55,8 +55,8 @@ export const STAFF_MODULES = [
     rules: [under("/finances/plan"), under("/api/finances/cash-plan"), only("/api/finances/obligations", "POST")],
   },
   {
-    key: "projection", label: "Proyección", hint: "Renovaciones del mes y saldos por cobrar", group: "Finanzas", href: "/finances/proyeccion", byDefault: false, sensitive: true,
-    rules: [under("/finances/proyeccion"), under("/api/finances/renewal-projection")],
+    key: "projection", label: "Renovaciones", hint: "Quién renueva, cuánto tarda y cuánto se pierde (con montos)", group: "Finanzas", href: "/finances/renovaciones", byDefault: false, sensitive: true,
+    rules: [under("/finances/renovaciones"), under("/finances/proyeccion"), under("/api/finances/renewal-projection")],
   },
   {
     key: "expenses", label: "Gastos", hint: "Gastos mensuales del negocio", group: "Finanzas", href: "/finances/monthly-expenses", byDefault: false, sensitive: true,

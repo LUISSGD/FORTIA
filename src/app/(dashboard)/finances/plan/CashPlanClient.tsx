@@ -244,7 +244,7 @@ export default function CashPlanClient() {
                   ))}
                 </ul>
               )}
-              <Link href="/finances/proyeccion" className="mt-1 block text-[11px] text-orange-600">Marcar quién no renueva →</Link>
+              <Link href="/finances/renovaciones" className="mt-1 block text-[11px] text-orange-600">Marcar quién no renueva →</Link>
             </div>
 
             <div className="space-y-2">

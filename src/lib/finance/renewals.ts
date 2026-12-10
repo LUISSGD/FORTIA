@@ -7,7 +7,7 @@ import { calendarYmd } from "@/lib/calendar"
 // Proyección de renovaciones del mes: clientes cuya membresía vence en el mes y lo que pagaron la última vez.
 // La usan la pantalla Proyección y el Plan del mes.
 
-type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; incomeId: string | null; income: { category: string; currency?: string } | null }
+export type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; incomeId: string | null; income: { category: string; currency?: string } | null }
 export type Currency = "PEN" | "USD"
 const cur = (c: string | null | undefined): Currency => (c === "USD" ? "USD" : "PEN")
 /** Tipo de cambio del mes (el del Plan del mes) para sumar en soles lo que se cobra en dólares. */
@@ -16,7 +16,7 @@ export async function monthRate(yearMonth: string) {
 }
 
 /** Total de un pago, contando los saldos ("Saldo — …") ya pagados y el saldo que aún falta. */
-function paymentTotal(p: Pay, all: Pay[]) {
+export function paymentTotal(p: Pay, all: Pay[]) {
   const saldos = all
     .filter((x) => x !== p && x.paidAt >= p.paidAt && /^Saldo( \(parcial\))? — /.test(x.concept ?? "") && x.concept!.endsWith(p.concept ?? "\u0000"))
     .reduce((s, x) => s + x.amount, 0)
