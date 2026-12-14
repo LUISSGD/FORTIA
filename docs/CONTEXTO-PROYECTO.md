@@ -150,6 +150,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   (`renewalInfo()`, mismas reglas que `renewalPrice()`). `week-renewals?days=7`: para el comando "renovaciones" que Luis le escribe al bot (solo números en `BOT_ADMINS` del bot):
   membresías activas que vencen en los próximos días o vencieron hace ≤7 (sin las que van por clases) + personalizados por renovar o que terminaron hace ≤7 días, separados en `elite` (plan Elite Athlete) y `membresia`; incluye a quienes no tienen celular.
   `programs?days=30`: rutinas (programas) sin rutina vigente o que terminan en ≤`days` días, mismas reglas que Vencimientos → Programas (membresía vigente, sin stand-by), con `updatedAt` = último cambio de una rutina de cliente; lo muestra Fortia Chats en "📋 Programas por vencer".
+  `cobranza`: la Cobranza de hoy para Fortia Chats (pantalla "💰 Cobranza", solo para los nombres en `INBOX_ADMINS` del bot, por defecto Luis): GET = `items`/`waiting`/`contacted` de `getCollections()` con `message`; POST registra "Ya le escribí", "Prometió pagar" (`record`) y "No renueva" (`noRenew`) con `createdByName` "<nombre> (Fortia Chats)". Registrar pagos sigue siendo solo en la app.
   **Avisos del bot** (`/finances/cobranza/bot`, botón "🤖 Avisos del bot" en Cobranza, solo ADMIN): la app pide al bot
   `GET <BOT_URL>/integrations/renewals-preview` (header `x-api-key` = `INTEGRATION_API_KEY`; `BOT_URL` opcional, por defecto el
   servidor sslip.io) y muestra a quién le escribiría en su próxima corrida, con el texto exacto, y a quién no y por qué. Solo consulta:
