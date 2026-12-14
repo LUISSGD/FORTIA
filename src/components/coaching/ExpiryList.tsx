@@ -10,22 +10,23 @@ import { getSetting, HARBIZ_SYNC_AT, limaStamp } from "@/lib/app-settings"
 const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
 
 /** Mensaje para el grupo de WhatsApp del equipo: quién está sin rutina y a quién se le acaba esta semana, por entrenador. */
+// Sin emojis: WhatsApp de escritorio los cambia por "�" cuando llegan por el enlace wa.me.
 function teamMessage(none: ClientOverview[], week: ClientOverview[], trainers: string[], syncedAt: string | null) {
   const byTrainer = (list: ClientOverview[], line: (c: ClientOverview) => string) =>
     trainers.map((t) => ({ t, rows: list.filter((c) => c.trainer === t) })).filter((g) => g.rows.length).map((g) => `*${g.t}:* ${g.rows.map(line).join(", ")}`)
   return [
-    "*FORTIA · Rutinas pendientes* 🏋️",
+    "*FORTIA · RUTINAS PENDIENTES*",
     syncedAt ? `Actualizado al ${syncedAt} (rutinas leídas de Harbiz).` : null,
     "",
-    "⚠️ *URGENTE:* la rutina es parte fundamental de nuestro servicio. Ningún alumno con membresía vigente puede quedarse sin rutina.",
+    "*URGENTE:* la rutina es parte fundamental de nuestro servicio. Ningún alumno con membresía vigente puede quedarse sin rutina.",
     "",
-    `🔴 *Sin rutina (${none.length}):*`,
-    ...(none.length ? byTrainer(none, (c) => c.name.replace(/\s+/g, " ").trim()) : ["Ninguno 🎉"]),
+    `*SIN RUTINA (${none.length}):*`,
+    ...(none.length ? byTrainer(none, (c) => c.name.replace(/\s+/g, " ").trim()) : ["Ninguno"]),
     "",
-    `🟠 *Se les acaba en los próximos 7 días (${week.length}):*`,
+    `*SE LES ACABA EN LOS PRÓXIMOS 7 DÍAS (${week.length}):*`,
     ...(week.length ? byTrainer(week, (c) => `${c.name.replace(/\s+/g, " ").trim()} (${ddmm(c.program!.end!)})`) : ["Ninguno"]),
     "",
-    "Por favor, carguen hoy las rutinas en Harbiz. ✅",
+    "Por favor, carguen hoy las rutinas en Harbiz.",
   ].filter((l) => l !== null).join("\n")
 }
 
