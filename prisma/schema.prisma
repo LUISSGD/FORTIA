@@ -969,3 +969,10 @@ model DailyDigest {
   ymd    String   @id // día en Lima, "2026-11-23"
   sentAt DateTime @default(now())
 }
+
+// Ajustes sueltos de la app: clave → valor (p. ej. "harbiz_sync_at" = cuándo se copiaron las rutinas de Harbiz).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}

@@ -5,6 +5,29 @@ import { formatYmdLong } from "@/lib/coaching/dates"
 import { cn, whatsappUrl } from "@/lib/utils"
 import { programEndLabel } from "@/lib/coaching/program-dates"
 import { TRAINERS, UNASSIGNED_TRAINER, trainerStyle } from "@/lib/trainers"
+import { getSetting, HARBIZ_SYNC_AT, limaStamp } from "@/lib/app-settings"
+
+const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
+
+/** Mensaje para el grupo de WhatsApp del equipo: quién está sin rutina y a quién se le acaba esta semana, por entrenador. */
+function teamMessage(none: ClientOverview[], week: ClientOverview[], trainers: string[], syncedAt: string | null) {
+  const byTrainer = (list: ClientOverview[], line: (c: ClientOverview) => string) =>
+    trainers.map((t) => ({ t, rows: list.filter((c) => c.trainer === t) })).filter((g) => g.rows.length).map((g) => `*${g.t}:* ${g.rows.map(line).join(", ")}`)
+  return [
+    "*FORTIA · Rutinas pendientes* 🏋️",
+    syncedAt ? `Actualizado al ${syncedAt} (rutinas leídas de Harbiz).` : null,
+    "",
+    "⚠️ *URGENTE:* la rutina es parte fundamental de nuestro servicio. Ningún alumno con membresía vigente puede quedarse sin rutina.",
+    "",
+    `🔴 *Sin rutina (${none.length}):*`,
+    ...(none.length ? byTrainer(none, (c) => c.name.replace(/\s+/g, " ").trim()) : ["Ninguno 🎉"]),
+    "",
+    `🟠 *Se les acaba en los próximos 7 días (${week.length}):*`,
+    ...(week.length ? byTrainer(week, (c) => `${c.name.replace(/\s+/g, " ").trim()} (${ddmm(c.program!.end!)})`) : ["Ninguno"]),
+    "",
+    "Por favor, carguen hoy las rutinas en Harbiz. ✅",
+  ].filter((l) => l !== null).join("\n")
+}
 
 // Vencimientos ordenados por fecha, pensado para el celular: membresías (pago) o
 // programas de entrenamiento (duración que define el coach).
@@ -39,7 +62,7 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
   }
   const all = await getClientsOverview()
   // Programas: solo quien tiene la membresía vigente (lo que importa es que tenga rutina mientras paga).
-  // Los programas se copian de Harbiz cada lunes, así que esta vista refleja lo que ve el alumno allá.
+  // Los programas se copian de Harbiz cada día, así que esta vista refleja lo que ve el alumno allá.
   const base = all.filter((c) => (showStandby ? true : c.status !== "STANDBY") && (!programs || (c.membership.daysLeft !== null && c.membership.daysLeft >= 0)))
   // Filtro por entrenador (para mandarle a cada uno solo sus alumnos)
   const trainerNames = [...TRAINERS.map((t) => t.name as string), UNASSIGNED_TRAINER.name]
@@ -64,6 +87,10 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
     { key: "later", title: "Más de 30 días", tone: "text-emerald-600", rows: dated.filter((c) => days(c)! > 30).sort(byDate) },
     { key: "none", title: programs ? "Sin programa o sin fecha" : "Sin fecha de vencimiento", tone: "text-gray-500", rows: clients.filter((c) => days(c) === null) },
   ]
+  // Mensaje al grupo del equipo (solo en Programas y para el administrador)
+  const sync = programs && isAdmin ? await getSetting(HARBIZ_SYNC_AT) : null
+  const syncedAt = sync ? limaStamp(new Date(sync.value)) : null
+  const groupUrl = programs && isAdmin ? `https://wa.me/?text=${encodeURIComponent(teamMessage(groups[0].rows, groups[1].rows, trainerNames, syncedAt))}` : null
   const balances = !isAdmin || programs ? [] : clients
     .filter((c) => c.pendingBalance)
     .sort((a, b) => (a.pendingBalance!.dueDate ?? "9999").localeCompare(b.pendingBalance!.dueDate ?? "9999"))
@@ -78,7 +105,13 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
         <p className="text-sm text-gray-500">
           {groups[0].rows.length} {programs ? "sin rutina" : "vencidos"} · {groups[1].rows.length} esta semana · {groups[2].rows.length} este mes
         </p>
-        {programs && <p className="text-xs text-gray-400">Solo clientes con membresía vigente. Las rutinas se copian de Harbiz cada lunes.</p>}
+        {programs && <p className="text-xs text-gray-400">Solo clientes con membresía vigente. Las rutinas se copian de Harbiz cada día{syncedAt ? ` · última actualización: ${syncedAt}` : ""}.</p>}
+        {groupUrl && (
+          <a href={groupUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+            Enviar al grupo de WhatsApp
+          </a>
+        )}
+        {groupUrl && <p className="mt-1 text-[11px] text-gray-400">Se abre WhatsApp con el mensaje listo: elige el grupo “Fortia Ventas” y envíalo. Usa los filtros de arriba (p. ej. “Ocultar Piero”) para mandar solo una parte.</p>}
       </div>
 
       <div className="grid grid-cols-2 rounded-lg bg-gray-100 p-1 text-sm">

@@ -165,9 +165,12 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   importador Excel/CSV, exportación de clientes a .xlsx.
 
 ## Harbiz (los alumnos todavía ven su rutina ahí)
-- Cada lunes 7 a. m. una tarea programada de Claude en la PC de Luis (`fortia-control-rutinas-harbiz`) lee Harbiz (solo lectura,
+- Cada día 7 a. m. una tarea programada de Claude en la PC de Luis (`fortia-control-rutinas-harbiz`) lee Harbiz (solo lectura,
   `scripts/harbiz-known.ts` + `scripts/harbiz-extract.js` en Chrome), copia a Fortia los programas nuevos (`scripts/harbiz-sync.ts --apply`)
-  y deja un reporte en `CLAUDE/fortia-rutinas/`. Los alumnos de Piero pueden estar en otra cuenta de Harbiz (la de Piero), que no se lee.
+  y deja un reporte en `CLAUDE/fortia-rutinas/`. Al leer Harbiz bien, corre `scripts/harbiz-mark.ts`, que guarda la hora en `AppSetting`
+  (`harbiz_sync_at`, `src/lib/app-settings.ts`): Vencimientos → Programas la muestra y el botón **"Enviar al grupo de WhatsApp"** (solo admin) abre
+  WhatsApp (`wa.me/?text=`) con el mensaje para el grupo del equipo "Fortia Ventas": sin rutina y a quién se le acaba en 7 días, por entrenador,
+  respetando los filtros. Luis elige el grupo y lo envía: no se manda solo. Los alumnos de Piero pueden estar en otra cuenta de Harbiz (la de Piero), que no se lee.
 - Rutinas y videos de los 42 clientes de Harbiz están en Fortia (1.017/1.022 ejercicios idénticos).
   Harbiz solo se usa como fuente de datos: **no modificar nada en Harbiz**. Los scripts de migración
   (`scripts/migrate-harbiz*.ts`) no se suben al repo porque tienen nombres de clientes.
