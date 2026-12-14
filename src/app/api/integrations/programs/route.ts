@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic"
  * "Programas por vencer" de Fortia Chats (bandeja del bot). Mismas reglas que Vencimientos → Programas:
  * solo clientes con membresía vigente y que no están en stand-by. Devuelve los que no tienen rutina vigente
  * (terminó o sin programa) y los que terminan en los próximos `days` días.
- * `syncedAt`: cuándo se leyó Harbiz por última vez (la tarea diaria de las 7 a. m. lo guarda; null si nunca). Es el dato para
+ * `syncedAt`: cuándo se leyó Harbiz por última vez (la tarea diaria de las 11 a. m. lo guarda; null si nunca). Es el dato para
  *   "Rutinas actualizadas por última vez". `schedule` describe cada cuánto se copian.
  * `updatedAt`: última vez que cambió una rutina de cliente en Fortia (copias de Harbiz o ediciones).
  */
@@ -42,7 +42,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     days,
     syncedAt: sync?.value ?? null,
-    schedule: "Se copian de Harbiz todos los días a las 7 a. m.",
+    schedule: "Se copian de Harbiz todos los días a las 11 a. m.",
     updatedAt: last._max.updatedAt?.toISOString() ?? null,
     lastNewProgramAt: last._max.createdAt?.toISOString() ?? null,
     clients: rows,
