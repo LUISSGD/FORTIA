@@ -35,6 +35,8 @@ export type CollectionItem = {
   /** Solo personalizados: clases que le quedan del paquete */
   classesLeft: number | null
   waUrl: string | null
+  /** Mensaje de WhatsApp ya escrito (el mismo del enlace) */
+  message: string
 }
 
 const short = (c: { firstName: string; lastName: string }) => `${c.firstName} ${c.lastName}`.replace(/\s+/g, " ").replace(/\s\.$/, "").trim()
@@ -80,7 +82,7 @@ export async function getCollections() {
   // y no han pagado (contacted). Los dos últimos se muestran en la misma lista, más abajo.
   const waiting: CollectionItem[] = []
   const contacted: CollectionItem[] = []
-  const add = (base: Omit<CollectionItem, "id" | "step" | "waUrl" | "phone" | "promiseDate" | "lastContact"> & { firstName: string; phone: string | null }, natural: Exclude<Step, "PROMISE"> | null) => {
+  const add = (base: Omit<CollectionItem, "id" | "step" | "waUrl" | "message" | "phone" | "promiseDate" | "lastContact"> & { firstName: string; phone: string | null }, natural: Exclude<Step, "PROMISE"> | null) => {
     const { firstName, ...b } = base
     const recs = recordsOf(b.clientId, b.kind, b.cycleKey)
     const next = nextAction({ natural, records: recs, today })
@@ -98,7 +100,7 @@ export async function getCollections() {
       monto: money(b.amount, b.currency),
       clases: b.classesLeft === null ? "" : `${b.classesLeft} ${b.classesLeft === 1 ? "clase" : "clases"}`,
     })
-    const item = { ...b, id: `${b.kind}:${b.cycleKey}:${b.clientId}`, phone, waUrl: phone ? whatsappUrl(phone, message) : null, promiseDate: promise?.promiseYmd ?? null, lastContact }
+    const item = { ...b, id: `${b.kind}:${b.cycleKey}:${b.clientId}`, phone, message, waUrl: phone ? whatsappUrl(phone, message) : null, promiseDate: promise?.promiseYmd ?? null, lastContact }
     // step = el registro que se actualiza al tocar los botones (en una promesa, la misma promesa, para cambiarle la fecha)
     if (next.step) items.push({ ...item, step: next.step })
     else if (next.waiting) waiting.push({ ...item, step: (promise?.step ?? msgStep) as Step, promiseDate: next.waiting })
