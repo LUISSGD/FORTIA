@@ -166,7 +166,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   importador Excel/CSV, exportación de clientes a .xlsx.
 
 ## Harbiz (los alumnos todavía ven su rutina ahí)
-- Cada día 7 a. m. una tarea programada de Claude en la PC de Luis (`fortia-control-rutinas-harbiz`) lee Harbiz (solo lectura,
+- Cada día 11 a. m. una tarea programada de Claude en la PC de Luis (`fortia-control-rutinas-harbiz`) lee Harbiz (solo lectura,
   `scripts/harbiz-known.ts` + `scripts/harbiz-extract.js` en Chrome), copia a Fortia los programas nuevos (`scripts/harbiz-sync.ts --apply`)
   y deja un reporte en `CLAUDE/fortia-rutinas/`. Al leer Harbiz bien, corre `scripts/harbiz-mark.ts`, que guarda la hora en `AppSetting`
   (`harbiz_sync_at`, `src/lib/app-settings.ts`): Vencimientos → Programas la muestra y el botón **"Enviar al grupo de WhatsApp"** (solo admin) abre
