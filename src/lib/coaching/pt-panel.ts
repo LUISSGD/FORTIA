@@ -99,7 +99,9 @@ export async function getPtPanel({ withMoney }: { withMoney: boolean }) {
     const dated = p.sessions.filter((s) => s.scheduledDate).map((s) => ({ d: calendarYmd(s.scheduledDate!), ok: s.attended ?? (s.completedAt ? true : null) }))
     const pending = dated.filter((s) => s.ok === null).map((s) => s.d).sort()
     const lastAttended = dated.filter((s) => s.ok === true).map((s) => s.d).sort().at(-1) ?? null
-    const last = p.status === "COMPLETED" ? lastAttended ?? toYmd(p.updatedAt) : dated.map((s) => s.d).sort().at(-1) ?? null
+    // Paquete terminado: su fin es la última clase agendada que ya pasó (dada, falta o cerrada sin marcar), no solo la última asistencia
+    const lastPast = dated.map((s) => s.d).filter((d) => d <= today).sort().at(-1) ?? null
+    const last = p.status === "COMPLETED" ? lastPast ?? lastAttended ?? toYmd(p.updatedAt) : dated.map((s) => s.d).sort().at(-1) ?? null
     const renewedOn = (planCount.get(p.clientId) ?? 0) > 1 && p.status !== "COMPLETED" && toYmd(p.createdAt) >= addDaysYmd(today, -RENEWED_DAYS) ? toYmd(p.createdAt) : null
     const remaining = p.status === "COMPLETED" ? 0 : Math.max(0, total - used)
     void attended
