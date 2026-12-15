@@ -6,7 +6,7 @@ import { whatsappUrl } from "@/lib/utils"
 import { getAllBalances, RENEWAL_SELECT, renewalPrice } from "./renewals"
 import { getPtPanel } from "@/lib/coaching/pt-panel"
 import type { Currency } from "./renewals"
-import { balanceStep, fillMessage, nextAction, ptStep, REACTIVATE_TO, renewalStep, RENEWAL_PRE_DAYS, templateKey, TEMPLATES, type Area, type Kind, type Record_, type Step } from "./collection-rules"
+import { balanceStep, fillMessage, nextAction, ptStep, REACTIVATE_FROM, REACTIVATE_TO, renewalStep, RENEWAL_PRE_DAYS, templateKey, TEMPLATES, type Area, type Kind, type Record_, type Step } from "./collection-rules"
 
 // Cobranza: a quién escribir hoy por su renovación o su saldo, separada en dos vías que no se mezclan:
 // - Membresías: van por la fecha de vencimiento (5 días antes, el día, y cada semana si ya venció).
@@ -118,10 +118,14 @@ export async function getCollections() {
     if (skipped && natural === null) continue
     add({ clientId: c.id, firstName: c.firstName, name: short(c), phone: c.phone, kind: "RENEWAL", area: "MEMBERSHIP", cycleKey: dueDate, plan: planName, dueDate, daysLeft, amount: price, currency, standby: !c.isActive, classesLeft: null }, natural)
   }
+  // En stand-by ya no se le cobra: como en membresías, solo sale "para reactivar" (7 a 60 días después de terminar)
+  const standbyIds = new Set((await prisma.client.findMany({ where: { id: { in: pt.rows.map((r) => r.clientId) }, isActive: false }, select: { id: true } })).map((c) => c.id))
   for (const r of pt.rows) {
-    const natural = ptStep(r.state, r.state === "ended" && r.daysToLast !== null ? -r.daysToLast : null)
+    const gone = standbyIds.has(r.clientId)
+    const since = r.state === "ended" && r.daysToLast !== null ? -r.daysToLast : null
+    const natural = gone ? (r.state === "ended" && since !== null && since >= REACTIVATE_FROM && since <= REACTIVATE_TO ? "REACTIVATE" : null) : ptStep(r.state, since)
     if (!natural) continue
-    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, currency: r.currency, standby: false, classesLeft: r.remaining }, natural)
+    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, currency: r.currency, standby: gone, classesLeft: r.remaining }, natural)
   }
   for (const b of balances) {
     const c = balanceClients.find((x) => x.id === b.clientId)

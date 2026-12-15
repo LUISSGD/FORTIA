@@ -131,7 +131,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   Plan del mes, `monthRate()`, 3.45 por defecto). El bot no recibe a los que pagan en dólares (su link de Culqi cobra en soles).
   **Dos vías que no se mezclan** (pestañas Membresías / Personalizados, `?vista=personalizados`): si `renewalPrice().isTraining`
   (su último plan es un paquete EP), no entra por fecha de membresía; va por clases con `ptStep()` sobre las filas de `getPtPanel()`:
-  PRE = estado renew, DUE = terminó hace <7 días, LATE = 7 a 60 días (semanal). `FollowUp` kind "PT", ciclo = id del paquete;
+  PRE = estado renew, DUE = terminó hace <7 días, LATE = 7 a 60 días (semanal). Cliente en stand-by: solo REACTIVATE (7 a 60 días).
+  Fin de un paquete terminado = su última clase agendada que ya pasó (dada, falta o cerrada sin marcar), no solo la última asistencia. `FollowUp` kind "PT", ciclo = id del paquete;
   mensajes `PT_PRE/PT_DUE/PT_LATE` con `{clases}`. Saldos: área PT si el ingreso es PERSONAL_TRAINING. El bot solo toma kind RENEWAL
   (membresías), así que nunca escribe a personalizados.
 - **Hoy / Resumen de la mañana** (`/coaching/hoy`, solo ADMIN): `buildDigest()` y `sendDigest()` en `src/lib/coaching/digest.ts`.
