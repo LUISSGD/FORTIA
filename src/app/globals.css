@@ -128,6 +128,15 @@
     @apply font-sans;
   }
 }
+/* Celular: nada se sale del ancho de la pantalla (si algo es más ancho, se corta en vez de mover toda la página
+   de lado) y el texto no cambia de tamaño al girar el teléfono. Las tablas anchas tienen su propio scroll. */
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* iPhone hace zoom al tocar un campo con letra menor a 16px: en celular todos los campos usan 16px */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+}
+
 /* Scroll horizontal sin barra (menús de pestañas) */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
