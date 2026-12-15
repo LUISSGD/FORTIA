@@ -167,10 +167,10 @@ export default function MonthlyExpensesClient() {
   return (
     <div className="flex-1 p-3 md:p-6">
       {/* Month navigator */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3">
           <button onClick={prevMonth} className="p-1.5 rounded-lg border hover:bg-gray-50"><ChevronLeft className="h-4 w-4" /></button>
-          <h2 className="text-lg font-semibold w-44 text-center">{MONTH_NAMES[month - 1]} {year}</h2>
+          <h2 className="text-lg font-semibold w-36 text-center md:w-44">{MONTH_NAMES[month - 1]} {year}</h2>
           <button onClick={nextMonth} className="p-1.5 rounded-lg border hover:bg-gray-50"><ChevronRight className="h-4 w-4" /></button>
         </div>
         <div className="flex gap-2">
