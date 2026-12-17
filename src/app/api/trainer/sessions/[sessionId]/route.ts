@@ -1,9 +1,6 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
-import { planTrainer, recountPlan, syncMembershipWithTraining } from "@/lib/coaching/personal-training"
-import { calendarDate, calendarYmd } from "@/lib/calendar"
-import { parseStartTime, reprogramNotes, sessionTime } from "@/lib/session-time"
 import { requireTrainer } from "@/lib/coaching/auth"
+import { updateTrainingSession } from "@/lib/coaching/session-update"
 
 type Ctx = { params: Promise<{ sessionId: string }> }
 
@@ -12,55 +9,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (error) return error
 
   const { sessionId } = await params
-  const body = await req.json()
-  const { attended, scheduledDate } = body
-  const startTime = parseStartTime(body.startTime)
-  if (body.startTime !== undefined && startTime === undefined) return NextResponse.json({ error: "Hora no válida" }, { status: 400 })
-
-  const trainingSession = await prisma.trainingSession.findUnique({ where: { id: sessionId } })
-  if (!trainingSession) return NextResponse.json({ error: "Sesión no encontrada" }, { status: 404 })
-
-  const plan = await prisma.clientTrainingPlan.findUnique({ where: { id: trainingSession.planId }, include: { scheduleSlots: true } })
-  if (!plan) return NextResponse.json({ error: "Plan no encontrado" }, { status: 404 })
-
-  // Reprogramó: se mueve la clase (queda pendiente) y se anota la fecha de la que venía
-  const reprogram = body.reprogram === true
-  if (reprogram && !scheduledDate) return NextResponse.json({ error: "Indica la nueva fecha" }, { status: 400 })
-  const oldYmd = trainingSession.scheduledDate ? calendarYmd(trainingSession.scheduledDate) : null
-  const newNotes = reprogram
-    ? reprogramNotes(trainingSession.notes, oldYmd, sessionTime({ startTime: trainingSession.startTime, scheduledYmd: oldYmd }, plan.scheduleSlots))
-    : undefined
-
-  const attendedProvided = "attended" in body
-  const willAttend = attended === true
-
-  await prisma.trainingSession.update({
-    where: { id: sessionId },
-    data: {
-      attended: attendedProvided ? attended : undefined,
-      // Quién dio la clase (para comisiones): el entrenador asignado al marcarla
-      trainer: !attendedProvided ? undefined : attended === null ? null : await planTrainer(plan.id),
-      completedAt: !attendedProvided ? undefined : willAttend ? new Date() : null,
-      scheduledDate: scheduledDate !== undefined
-        ? (scheduledDate ? calendarDate(scheduledDate) : null)
-        : undefined,
-      startTime,
-      notes: newNotes,
-    },
-  })
-
-  // Asistió o no asistió: la clase se descuenta igual (la falta se pierde)
-  await recountPlan(prisma, plan.id)
-  const updatedPlan = await prisma.clientTrainingPlan.findUniqueOrThrow({
-    where: { id: plan.id },
-    include: {
-      sessions: { orderBy: [{ isRescheduled: "asc" }, { sessionNumber: "asc" }] },
-      scheduleSlots: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
-    },
-  })
-
-  // Si se movió la fecha de una clase, el vencimiento de la membresía sigue a la última clase
-  if (scheduledDate !== undefined) await syncMembershipWithTraining(plan.id)
-
-  return NextResponse.json(updatedPlan)
+  const r = await updateTrainingSession(sessionId, await req.json())
+  if ("error" in r) return NextResponse.json({ error: r.error }, { status: r.status })
+  return NextResponse.json(r.plan)
 }
