@@ -12,12 +12,15 @@ import ClientSchedulePanel from "@/components/clients/ClientSchedulePanel"
 import PersonalTrainingSection from "@/components/clients/PersonalTrainingSection"
 import TrainerPicker from "@/components/clients/TrainerPicker"
 import { trainingPlanName } from "@/lib/training-pricing"
+import NutritionPlanPanel from "@/components/clients/NutritionPlanPanel"
+import { calendarYmd } from "@/lib/calendar"
+import { todayYmd } from "@/lib/coaching/dates"
 
 // Membresía, pagos, horarios y entrenamiento personal del cliente: los mismos
 // datos y acciones que la ficha de "Clientes", dentro del coaching.
 
 export default async function MembershipTab({ clientId }: { clientId: string }) {
-  const [client, plans, allSlots, trainingPlans] = await Promise.all([
+  const [client, plans, allSlots, trainingPlans, nutritionPlans] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
       include: {
@@ -36,6 +39,7 @@ export default async function MembershipTab({ clientId }: { clientId: string }) 
       },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.nutritionPlan.findMany({ where: { clientId }, orderBy: { nutritionEnd: "desc" }, take: 5 }).catch(() => []),
   ])
   if (!client) return null
   const fullName = `${client.firstName} ${client.lastName}`
@@ -89,6 +93,10 @@ export default async function MembershipTab({ clientId }: { clientId: string }) 
             <ExtendPlanDialog clientId={client.id} membershipEnd={client.membershipEnd ? client.membershipEnd.toISOString() : null} />
             <WhatsAppButton phone={client.phone} name={fullName} membershipEnd={client.membershipEnd} />
           </div>
+        </Panel>
+
+        <Panel title="🥗 Plan de nutrición">
+          <NutritionPlanPanel clientId={client.id} today={todayYmd()} plans={nutritionPlans.map((p) => ({ id: p.id, type: p.type, start: p.nutritionStart ? calendarYmd(p.nutritionStart) : null, end: calendarYmd(p.nutritionEnd) }))} />
         </Panel>
 
         <Panel title="💳 Historial de pagos">
