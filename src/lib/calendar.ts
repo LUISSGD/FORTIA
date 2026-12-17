@@ -21,6 +21,8 @@ export const CALENDAR_FIELDS = new Set([
   "periodStart", "periodEnd", "prevMembershipStart", "prevMembershipEnd",
   // TrialClass: día de la clase de prueba
   "trialDate",
+  // NutritionPlan: inicio y último día del plan de nutrición
+  "nutritionStart", "nutritionEnd",
   // Payment: fecha límite del saldo pendiente
   "balanceDueDate",
   // Program: último día del programa de entrenamiento

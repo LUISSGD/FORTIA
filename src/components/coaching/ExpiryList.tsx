@@ -6,6 +6,7 @@ import { cn, whatsappUrl } from "@/lib/utils"
 import { programEndLabel } from "@/lib/coaching/program-dates"
 import { TRAINERS, UNASSIGNED_TRAINER, trainerStyle } from "@/lib/trainers"
 import { getSetting, HARBIZ_SYNC_AT, limaStamp } from "@/lib/app-settings"
+import { getNutritionPlans, nutritionLabel, type NutritionRow } from "@/lib/coaching/nutrition-plans"
 
 const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
 
@@ -34,7 +35,8 @@ function teamMessage(none: ClientOverview[], week: ClientOverview[], trainers: s
 // programas de entrenamiento (duración que define el coach).
 
 type Group = { key: string; title: string; tone: string; rows: ClientOverview[] }
-export type ExpiryKind = "memberships" | "programs"
+export type ExpiryKind = "memberships" | "programs" | "nutrition"
+const TABS = [["memberships", "Membresías"], ["programs", "Programas"], ["nutrition", "Nutrición"]] as const
 
 /** Fecha que se ordena en cada vista: fin de membresía o fin del programa activo. */
 function expiry(c: ClientOverview, kind: ExpiryKind): { daysLeft: number | null; end: string | null; label: string } {
@@ -58,9 +60,10 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
   const programs = kind === "programs"
   const self = `${basePath}/vencimientos`
   const query = (k: ExpiryKind, standby: boolean, t: string | null = trainer) => {
-    const qs = [k === "programs" && "ver=programas", standby && "standby=1", t && `entrenador=${encodeURIComponent(t)}`].filter(Boolean).join("&")
+    const qs = [k === "programs" && "ver=programas", k === "nutrition" && "ver=nutricion", standby && "standby=1", t && `entrenador=${encodeURIComponent(t)}`].filter(Boolean).join("&")
     return qs ? `${self}?${qs}` : self
   }
+  if (kind === "nutrition") return <NutritionExpiry basePath={basePath} trainer={trainer} tabs={TABS.map(([k, label]) => ({ key: k, label, href: query(k, showStandby) }))} self={self} />
   const all = await getClientsOverview()
   // Programas: solo quien tiene la membresía vigente (lo que importa es que tenga rutina mientras paga).
   // Los programas se copian de Harbiz cada día, así que esta vista refleja lo que ve el alumno allá.
@@ -115,8 +118,8 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
         {groupUrl && <p className="mt-1 text-[11px] text-gray-400">Se abre WhatsApp con el mensaje listo: elige el grupo “Fortia Ventas” y envíalo. Usa los filtros de arriba (p. ej. “Ocultar Piero”) para mandar solo una parte.</p>}
       </div>
 
-      <div className="grid grid-cols-2 rounded-lg bg-gray-100 p-1 text-sm">
-        {([["memberships", "Membresías"], ["programs", "Programas"]] as const).map(([k, label]) => (
+      <div className="grid grid-cols-3 rounded-lg bg-gray-100 p-1 text-sm">
+        {TABS.map(([k, label]) => (
           <Link key={k} href={query(k, showStandby)} className={cn("rounded-md py-1.5 text-center", kind === k ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-500")}>
             {label}
           </Link>
@@ -217,6 +220,60 @@ export default async function ExpiryList({ basePath, showStandby, kind = "member
                 </li>
               )
             })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Vencimientos → Nutrición: planes de nutrición (mensual, trimestral, semestral) por fecha de fin. */
+async function NutritionExpiry({ basePath, trainer, tabs, self }: { basePath: "/coaching" | "/trainer"; trainer: string | null; tabs: { key: string; label: string; href: string }[]; self: string }) {
+  const all = await getNutritionPlans()
+  const trainerNames = [...TRAINERS.map((t) => t.name as string), UNASSIGNED_TRAINER.name]
+  const selected = trainer && trainerNames.includes(trainer) ? trainer : null
+  const rows = all.filter((r) => !selected || r.trainer === selected)
+  const groups: { key: string; title: string; tone: string; rows: NutritionRow[] }[] = [
+    { key: "expired", title: "Terminaron", tone: "text-red-600", rows: rows.filter((r) => r.daysLeft < 0) },
+    { key: "week", title: "Terminan en los próximos 7 días", tone: "text-orange-600", rows: rows.filter((r) => r.daysLeft >= 0 && r.daysLeft <= 7) },
+    { key: "month", title: "Terminan en 8 a 30 días", tone: "text-amber-600", rows: rows.filter((r) => r.daysLeft > 7 && r.daysLeft <= 30) },
+    { key: "later", title: "Más de 30 días", tone: "text-emerald-600", rows: rows.filter((r) => r.daysLeft > 30) },
+  ]
+  const when = (d: number) => (d < 0 ? `Terminó hace ${-d} ${d === -1 ? "día" : "días"}` : d === 0 ? "Termina hoy" : `Termina en ${d} ${d === 1 ? "día" : "días"}`)
+  return (
+    <div className={cn("max-w-2xl mx-auto space-y-4", basePath === "/coaching" ? "pb-20" : "p-4")}>
+      <div>
+        <h1 className="text-xl font-bold">Vencimientos</h1>
+        <p className="text-sm text-gray-500">{groups[0].rows.length} terminaron · {groups[1].rows.length} esta semana · {groups[2].rows.length} este mes</p>
+        <p className="text-xs text-gray-400">Planes de nutrición. Se registran y renuevan en la ficha del alumno → Plan y membresía → Plan de nutrición.</p>
+      </div>
+      <div className="grid grid-cols-3 rounded-lg bg-gray-100 p-1 text-sm">
+        {tabs.map((t) => (
+          <Link key={t.key} href={t.href} className={cn("rounded-md py-1.5 text-center", t.key === "nutrition" ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-500")}>{t.label}</Link>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1.5" aria-label="Filtrar por entrenador">
+        {[null, ...trainerNames].map((t) => (
+          <Link key={t ?? "all"} href={t ? `${self}?ver=nutricion&entrenador=${encodeURIComponent(t)}` : `${self}?ver=nutricion`} className={cn("rounded-full px-3 py-1 text-xs font-medium", selected === t ? "bg-gray-900 text-white" : cn("bg-white ring-1 ring-gray-200", t ? trainerStyle(t).text : "text-gray-600"))}>
+            {t ?? "Todos"} <span className="tabular-nums opacity-70">{t ? all.filter((r) => r.trainer === t).length : all.length}</span>
+          </Link>
+        ))}
+      </div>
+      {rows.length === 0 && <p className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-400">No hay planes de nutrición registrados.</p>}
+      {groups.filter((g) => g.rows.length).map((g) => (
+        <section key={g.key} className="space-y-2">
+          <h2 className={cn("text-sm font-bold", g.tone)}>{g.title} · {g.rows.length}</h2>
+          <ul className="rounded-xl border border-gray-200 bg-white divide-y divide-gray-100">
+            {g.rows.map((r) => (
+              <li key={r.planId} className="flex items-center gap-3 px-3 py-2.5">
+                <Link href={`${basePath}/clients/${r.clientId}?tab=${basePath === "/coaching" ? "membership" : "ep"}`} className="flex-1 min-w-0">
+                  <p className="font-semibold text-sm text-gray-900 truncate">{r.name}{r.standby && <span className="ml-1.5 text-[10px] font-normal text-gray-400">stand-by</span>}</p>
+                  <p className="text-xs text-gray-500 truncate"><span className={trainerStyle(r.trainer).text}>{r.trainer}</span> · Nutrición {nutritionLabel(r.type).toLowerCase()}{r.start ? ` · desde ${formatYmdLong(r.start)}` : ""}</p>
+                  <p className={cn("text-xs font-medium", g.tone)}>{formatYmdLong(r.end)} · {when(r.daysLeft)}</p>
+                </Link>
+                <ChevronRight className="h-4 w-4 shrink-0 text-gray-300" />
+              </li>
+            ))}
           </ul>
         </section>
       ))}

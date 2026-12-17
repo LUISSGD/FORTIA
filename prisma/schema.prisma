@@ -100,7 +100,8 @@ model Client {
   coachDocuments    CoachDocument[]
   coachingGoals     CoachingGoal[]
   automationLogs    AutomationLog[]
-  trialClasses      TrialClass[]
+  trialClasses      TrialClass[]
+  nutritionPlans    NutritionPlan[]
 }
 
 model Payment {
@@ -975,4 +976,18 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+// Plan de nutrición del cliente: tipo (MENSUAL | TRIMESTRAL | SEMESTRAL) y período. Se ve en Vencimientos → Nutrición.
+model NutritionPlan {
+  id             String    @id @default(cuid())
+  clientId       String
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  type           String
+  nutritionStart DateTime? // día de calendario
+  nutritionEnd   DateTime // día de calendario: último día del plan
+  notes          String?
+  createdAt      DateTime  @default(now())
+
+  @@index([clientId])
 }

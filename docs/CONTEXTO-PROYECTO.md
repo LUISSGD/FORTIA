@@ -98,6 +98,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   semanas × 7 − 1). Se edita en el editor de la rutina del cliente; se ve en los Resúmenes, en la lista de
   clientes del entrenador, en las alertas (≤7 días / terminado) y en Vencimientos → pestaña Programas.
   **Vencimientos → Programas** muestra solo clientes con **membresía vigente** (`membership.daysLeft >= 0`) y agrupa "Sin rutina vigente" (terminó o sin programa) / 7 días / 8 a 30 / más de 30, con la fecha de la membresía en cada fila. Las dos pestañas filtran por entrenador (`?entrenador=Julio|Piero|Sin entrenador`, o `-Piero` = ocultar los de Piero; `ClientOverview.trainer`).
+- **Planes de nutrición** (`NutritionPlan`: tipo MENSUAL/TRIMESTRAL/SEMESTRAL, `nutritionStart`, `nutritionEnd`; fechas de calendario en `CALENDAR_FIELDS`):
+  se registran en la ficha → Plan y membresía → "🥗 Plan de nutrición" (`/api/clients/[id]/nutrition-plan`, sin fin = inicio + duración) y se ven en
+  **Vencimientos → Nutrición** (`getNutritionPlans()`: el último de cada cliente, vigente o vencido hace ≤60 días, con filtro por entrenador).
 - **Reproductor de entrenamiento** (`WorkoutPlayer.tsx`): bloques y superseries a partir de las notas
   (`exercise-format.ts`), series por tiempo, sugerencia de peso (doble progresión), casillas vacías con lo
   sugerido en gris, ejercicio completo = todas sus series marcadas.
