@@ -5,22 +5,16 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSession } from "next-auth/react"
 import { signOut } from "next-auth/react"
-import { CalendarClock, HandCoins, HeartPulse, Sun, UserPlus, Dumbbell, Calendar, DollarSign, Users, LayoutDashboard, Settings, UserCog, LogOut } from "lucide-react"
+import { HeartPulse, Sun, Dumbbell, Calendar, DollarSign, Users, LayoutGrid, LogOut } from "lucide-react"
 import { cn } from "@/lib/utils"
+import PushToggle from "@/components/coaching/PushToggle"
 
+// Lo que se usa todos los días. Todo lo demás (cobranza, vencimientos, finanzas, librería…) está en "Inicio", agrupado.
 const adminNavItems = [
+  { href: "/inicio", label: "Inicio", icon: LayoutGrid, exact: true },
   { href: "/coaching/hoy", label: "Hoy", icon: Sun },
-  { href: "/coaching/clients", label: "Clientes", icon: HeartPulse },
   { href: "/coaching/agenda", label: "Agenda", icon: Calendar },
-  { href: "/coaching/vencimientos", label: "Vencen", icon: CalendarClock },
-  { href: "/finances", label: "Finanzas", icon: DollarSign },
-]
-
-// Accesos del administrador que no caben abajo: se abren desde Perfil
-const adminMoreItems = [
-  { href: "/finances/cobranza", label: "Cobranza", icon: HandCoins },
-  { href: "/coaching/interesados", label: "Interesados", icon: UserPlus },
-  { href: "/coaching/programs", label: "Librería", icon: Dumbbell },
+  { href: "/coaching/clients", label: "Clientes", icon: HeartPulse },
 ]
 
 const userNavItems = [
@@ -48,7 +42,7 @@ export default function BottomNav() {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="flex">
           {navItems.map((item) => {
-            const isActive = pathname.startsWith(item.href)
+            const isActive = "exact" in item && item.exact ? pathname === item.href : pathname.startsWith(item.href)
             return (
               <Link
                 key={item.href}
@@ -106,43 +100,9 @@ export default function BottomNav() {
               </div>
             </div>
 
-            {/* Menu items */}
-            <div className="py-2">
-              {role === "ADMIN" && adminMoreItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setProfileOpen(false)}
-                  className="flex items-center gap-3 px-5 py-3.5 text-sm text-gray-600 active:bg-gray-50"
-                >
-                  <item.icon className="h-5 w-5 text-gray-400 shrink-0" />
-                  {item.label}
-                </Link>
-              ))}
-              <Link
-                href="/dashboard"
-                onClick={() => setProfileOpen(false)}
-                className="flex items-center gap-3 px-5 py-3.5 text-sm text-gray-600 active:bg-gray-50"
-              >
-                <LayoutDashboard className="h-5 w-5 text-gray-400 shrink-0" />
-                Dashboard
-              </Link>
-              <Link
-                href="/coaching/automations"
-                onClick={() => setProfileOpen(false)}
-                className="flex items-center gap-3 px-5 py-3.5 text-sm text-gray-600 active:bg-gray-50"
-              >
-                <Settings className="h-5 w-5 text-gray-400 shrink-0" />
-                Automatizaciones
-              </Link>
-              <Link
-                href="/settings/users"
-                onClick={() => setProfileOpen(false)}
-                className="flex items-center gap-3 px-5 py-3.5 text-sm text-gray-600 active:bg-gray-50"
-              >
-                <UserCog className="h-5 w-5 text-gray-400 shrink-0" />
-                Usuarios
-              </Link>
+            {/* Avisos en este celular */}
+            <div className="px-5 py-3">
+              <PushToggle />
             </div>
 
             <div className="border-t border-gray-100 py-2" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>

@@ -99,7 +99,7 @@ export function parseModules(stored: string | null | undefined): StaffModule[] {
 }
 
 // Lo mínimo para entrar, salir y recibir avisos
-const ALWAYS: Rule[] = [only("/login"), only(NO_ACCESS_PATH), under("/api/auth"), under("/api/push"), under("/_next")]
+const ALWAYS: Rule[] = [only("/login"), only(NO_ACCESS_PATH), under("/api/auth"), under("/api/push"), under("/_next"), only("/inicio"), only("/api/hub/badges", "GET")]
 const matches = (r: Rule, path: string, method: string) => r.path.test(path) && (!r.methods || r.methods.includes(method === "HEAD" ? "GET" : method))
 
 export function staffCanOpen(modules: readonly string[], path: string, method = "GET"): boolean {
