@@ -18,6 +18,7 @@ import CheckInsTab from "@/components/coaching/client-tabs/CheckInsTab"
 import ChatTab from "@/components/coaching/client-tabs/ChatTab"
 import TrainerClientSessions from "./TrainerClientSessions"
 import ProgramEndLine from "@/components/coaching/ProgramEndLine"
+import NutritionChecksPanel from "@/components/clients/NutritionChecksPanel"
 import { defaultPlanTime, reprogramFrom, sessionTime } from "@/lib/session-time"
 
 export const dynamic = "force-dynamic"
@@ -226,17 +227,22 @@ async function SummaryTab({ clientId, profile, birthDate }: { clientId: string; 
 
   return (
     <div className="grid lg:grid-cols-3 gap-4">
-      <Panel title="Información">
-        <dl className="grid grid-cols-2 gap-y-2 text-sm">
-          <dt className="text-gray-500">Edad</dt><dd>{age ? `${age} años` : "—"}</dd>
-          <dt className="text-gray-500">Objetivo</dt><dd>{profile?.goal ?? "—"}</dd>
-          <dt className="text-gray-500">Nivel</dt><dd>{LEVELS[profile?.level ?? ""] ?? "—"}</dd>
-          <dt className="text-gray-500">Días/semana</dt><dd>{profile?.trainingDays ?? "—"}</dd>
-          <dt className="text-gray-500">Inicio</dt><dd>{profile ? formatYmd(toYmd(profile.startDate), true) : "—"}</dd>
-        </dl>
-        {profile?.injuries && <p className="mt-3 text-xs bg-red-50 text-red-700 rounded-lg p-2">⚠️ {profile.injuries}</p>}
-        {profile?.coachNotes && <p className="mt-2 text-xs bg-gray-50 text-gray-700 rounded-lg p-2 whitespace-pre-wrap">📝 {profile.coachNotes}</p>}
-      </Panel>
+      <div className="space-y-4">
+        <Panel title="Información">
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <dt className="text-gray-500">Edad</dt><dd>{age ? `${age} años` : "—"}</dd>
+            <dt className="text-gray-500">Objetivo</dt><dd>{profile?.goal ?? "—"}</dd>
+            <dt className="text-gray-500">Nivel</dt><dd>{LEVELS[profile?.level ?? ""] ?? "—"}</dd>
+            <dt className="text-gray-500">Días/semana</dt><dd>{profile?.trainingDays ?? "—"}</dd>
+            <dt className="text-gray-500">Inicio</dt><dd>{profile ? formatYmd(toYmd(profile.startDate), true) : "—"}</dd>
+          </dl>
+          {profile?.injuries && <p className="mt-3 text-xs bg-red-50 text-red-700 rounded-lg p-2">⚠️ {profile.injuries}</p>}
+          {profile?.coachNotes && <p className="mt-2 text-xs bg-gray-50 text-gray-700 rounded-lg p-2 whitespace-pre-wrap">📝 {profile.coachNotes}</p>}
+        </Panel>
+        <Panel title="🩺 Controles de nutrición">
+          <NutritionChecksPanel clientId={clientId} trainerView />
+        </Panel>
+      </div>
       <div className="lg:col-span-2 space-y-4">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Stat label="Últimos 7 días" value={workouts7} hint={profile ? `de ${profile.trainingDays} sesiones` : "sesiones"} />

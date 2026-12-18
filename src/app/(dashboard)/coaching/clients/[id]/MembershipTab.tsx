@@ -13,6 +13,7 @@ import PersonalTrainingSection from "@/components/clients/PersonalTrainingSectio
 import TrainerPicker from "@/components/clients/TrainerPicker"
 import { trainingPlanName } from "@/lib/training-pricing"
 import NutritionPlanPanel from "@/components/clients/NutritionPlanPanel"
+import NutritionChecksPanel from "@/components/clients/NutritionChecksPanel"
 import { calendarYmd } from "@/lib/calendar"
 import { todayYmd } from "@/lib/coaching/dates"
 
@@ -97,6 +98,10 @@ export default async function MembershipTab({ clientId }: { clientId: string }) 
 
         <Panel title="🥗 Plan de nutrición">
           <NutritionPlanPanel clientId={client.id} today={todayYmd()} plans={nutritionPlans.map((p) => ({ id: p.id, type: p.type, start: p.nutritionStart ? calendarYmd(p.nutritionStart) : null, end: calendarYmd(p.nutritionEnd) }))} />
+        </Panel>
+
+        <Panel title="🩺 Controles de nutrición">
+          <NutritionChecksPanel clientId={client.id} />
         </Panel>
 
         <Panel title="💳 Historial de pagos">
