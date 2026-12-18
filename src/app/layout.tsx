@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Inter } from "next/font/google"
 import "./globals.css"
 import { SessionProvider } from "next-auth/react"
@@ -12,6 +12,15 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "FORTIA — Gestión de Gimnasio",
   description: "Sistema de gestión para el gimnasio FORTIA",
+  appleWebApp: { capable: true, title: "FORTIA", statusBarStyle: "default" },
+}
+
+// Pantalla completa en el celular: la barra de abajo y el notch respetan el área segura (env(safe-area-inset-*))
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
 }
 
 export default function RootLayout({

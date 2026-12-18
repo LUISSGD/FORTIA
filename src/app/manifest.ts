@@ -2,10 +2,11 @@ import type { MetadataRoute } from "next"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FORTIA Coaching",
+    name: "FORTIA",
     short_name: "FORTIA",
-    description: "Entrenamiento, nutrición y progreso con tu coach",
-    start_url: "/app",
+    description: "Gestión, coaching y progreso del gimnasio FORTIA",
+    start_url: "/",
+    id: "/",
     scope: "/",
     display: "standalone",
     orientation: "portrait",

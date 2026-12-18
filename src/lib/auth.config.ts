@@ -57,7 +57,7 @@ export const authConfig: NextAuthConfig = {
 
       if (isLoggedIn && isLoginPage) {
         const role = (auth?.user as { role?: string })?.role ?? "ADMIN"
-        const dest = role === "CLIENT" ? "/app" : role === "USER" ? "/" : role === "NUTRITIONIST" ? "/nutrition" : role === "TRAINER" ? "/trainer/hoy" : "/dashboard"
+        const dest = role === "CLIENT" ? "/app" : role === "USER" ? "/" : role === "NUTRITIONIST" ? "/nutrition" : role === "TRAINER" ? "/trainer/hoy" : "/"
         return Response.redirect(new URL(dest, nextUrl))
       }
 

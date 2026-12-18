@@ -4,7 +4,6 @@ import TopNav from "@/components/layout/TopNav"
 import BottomNav from "@/components/layout/BottomNav"
 import StaffBottomNav from "@/components/layout/StaffBottomNav"
 import { auth } from "@/lib/auth"
-import { staffHome } from "@/lib/staff-access"
 import { getStaffModules } from "@/lib/staff-access-server"
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -15,7 +14,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <TopNav staffModules={staff} />
       {/* Mobile-only brand header */}
       <header className="md:hidden sticky top-0 z-40 bg-white border-b border-gray-100 h-12 flex items-center px-4">
-        <Link href={staff ? staffHome(staff) : "/coaching/clients"} className="flex items-center gap-2">
+        <Link href="/inicio" className="flex items-center gap-2">
           <Image src="/logo.png" alt="FORTIA" width={26} height={26} className="rounded-md" />
           <span className="text-sm font-bold tracking-widest uppercase text-gray-900">
             FORTIA {!staff && <span className="text-orange-500">COACHING</span>}

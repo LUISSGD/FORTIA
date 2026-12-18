@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Calendar, Users, LogOut, Dumbbell, ListChecks, Sun, CalendarClock, ClipboardCheck } from "lucide-react"
+import { Calendar, Users, LogOut, Dumbbell, ListChecks, Sun, CalendarClock, ClipboardCheck, LayoutGrid } from "lucide-react"
 import { signOut } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import PushToggle from "@/components/coaching/PushToggle"
@@ -16,6 +16,9 @@ const NAV = [
   { href: "/trainer/programs", icon: ListChecks, label: "Rutinas" },
   { href: "/trainer/exercises", icon: Dumbbell, label: "Ejercicios" },
 ] as const
+
+// En el celular solo lo de cada día; el resto está en Inicio, agrupado
+const MOBILE_NAV = [{ href: "/trainer/inicio", icon: LayoutGrid, label: "Inicio" }, ...NAV.slice(0, 3)] as const
 
 export default function TrainerLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
@@ -55,7 +58,7 @@ export default function TrainerLayout({ children }: { children: React.ReactNode 
       <main className="flex-1 pb-20 md:pb-6">{children}</main>
       {/* Navegación en móvil */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-100 flex h-16 z-40">
-        {NAV.map(({ href, icon: Icon, label }) => (
+        {MOBILE_NAV.map(({ href, icon: Icon, label }) => (
           <Link key={href} href={href} className={cn("flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium", isActive(href) ? "text-orange-500" : "text-gray-400")}>
             <Icon className="h-5 w-5" />
             {label}
