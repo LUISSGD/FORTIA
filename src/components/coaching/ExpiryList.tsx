@@ -7,6 +7,7 @@ import { programEndLabel } from "@/lib/coaching/program-dates"
 import { TRAINERS, UNASSIGNED_TRAINER, trainerStyle } from "@/lib/trainers"
 import { getSetting, HARBIZ_SYNC_AT, limaStamp } from "@/lib/app-settings"
 import { getNutritionPlans, nutritionLabel, type NutritionRow } from "@/lib/coaching/nutrition-plans"
+import { getNutritionChecks, actionShort, findingLabel } from "@/lib/coaching/nutrition-checks"
 
 const ddmm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
 
@@ -232,6 +233,8 @@ async function NutritionExpiry({ basePath, trainer, tabs, self }: { basePath: "/
   const all = await getNutritionPlans()
   const trainerNames = [...TRAINERS.map((t) => t.name as string), UNASSIGNED_TRAINER.name]
   const selected = trainer && trainerNames.includes(trainer) ? trainer : null
+  const checks = await getNutritionChecks(all.map((r) => r.clientId))
+  const toReview = all.filter((r) => checks.get(r.clientId)?.[0]?.needsReview)
   const rows = all.filter((r) => !selected || r.trainer === selected)
   const groups: { key: string; title: string; tone: string; rows: NutritionRow[] }[] = [
     { key: "expired", title: "Terminaron", tone: "text-red-600", rows: rows.filter((r) => r.daysLeft < 0) },
@@ -246,6 +249,7 @@ async function NutritionExpiry({ basePath, trainer, tabs, self }: { basePath: "/
         <h1 className="text-xl font-bold">Vencimientos</h1>
         <p className="text-sm text-gray-500">{groups[0].rows.length} terminaron · {groups[1].rows.length} esta semana · {groups[2].rows.length} este mes</p>
         <p className="text-xs text-gray-400">Planes de nutrición. Se registran y renuevan en la ficha del alumno → Plan y membresía → Plan de nutrición.</p>
+        {toReview.length > 0 && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs font-medium text-amber-800">⚠️ {toReview.length} {toReview.length === 1 ? "alumno tiene" : "alumnos tienen"} un control de nutrición que pide revisar la rutina: {toReview.map((r) => r.name).join(", ")}.</p>}
       </div>
       <div className="grid grid-cols-3 rounded-lg bg-gray-100 p-1 text-sm">
         {tabs.map((t) => (
@@ -270,6 +274,16 @@ async function NutritionExpiry({ basePath, trainer, tabs, self }: { basePath: "/
                   <p className="font-semibold text-sm text-gray-900 truncate">{r.name}{r.standby && <span className="ml-1.5 text-[10px] font-normal text-gray-400">stand-by</span>}</p>
                   <p className="text-xs text-gray-500 truncate"><span className={trainerStyle(r.trainer).text}>{r.trainer}</span> · Nutrición {nutritionLabel(r.type).toLowerCase()}{r.start ? ` · desde ${formatYmdLong(r.start)}` : ""}</p>
                   <p className={cn("text-xs font-medium", g.tone)}>{formatYmdLong(r.end)} · {when(r.daysLeft)}</p>
+                  {(() => {
+                    const c = checks.get(r.clientId)?.[0]
+                    if (!c) return <p className="text-[11px] text-gray-400">Sin controles de nutrición</p>
+                    const what = [...c.findings.map(findingLabel), c.comment].filter(Boolean).join(" · ")
+                    return (
+                      <p className={cn("text-[11px] truncate", c.needsReview ? "font-medium text-amber-700" : "text-gray-500")}>
+                        🩺 Control {formatYmdLong(c.date)}{what ? ` · ${what}` : ""}{c.trainingAction !== "MANTENER" ? ` · ${c.needsReview ? "⚠️ " : "✅ "}${actionShort(c.trainingAction)}` : ""}
+                      </p>
+                    )
+                  })()}
                 </Link>
                 <ChevronRight className="h-4 w-4 shrink-0 text-gray-300" />
               </li>

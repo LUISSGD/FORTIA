@@ -3,13 +3,15 @@ import { prisma } from "@/lib/prisma"
 import { calendarDate } from "@/lib/calendar"
 import { getNutritionPlans, NUTRITION_TYPES, nutritionEndFrom } from "@/lib/coaching/nutrition-plans"
 import { botGuard, isYmd } from "@/lib/integrations/bot"
+import { getNutritionChecks, NUTRITION_FINDINGS, TRAINING_ACTIONS } from "@/lib/coaching/nutrition-checks"
 
 export const dynamic = "force-dynamic"
 
 /**
  * GET /api/integrations/nutrition — planes de nutrición por fecha de fin, para la pestaña "Nutrición" de
  * "Programas por vencer" en Fortia Chats (bandeja del bot). Mismos datos que Vencimientos → Nutrición:
- * el plan más reciente de cada cliente (vigente o vencido hace ≤60 días), con el celular para abrir su chat.
+ * el plan más reciente de cada cliente (vigente o vencido hace ≤60 días), con el celular para abrir su chat
+ * y sus controles de nutrición (`checks`, del más reciente al más antiguo; registrar en /api/integrations/nutrition/checks).
  * POST: registrar un plan nuevo o cambiar las fechas de uno (ver abajo).
  */
 export async function GET(req: Request) {
@@ -22,9 +24,12 @@ export async function GET(req: Request) {
     select: { id: true, phone: true },
   })
   const phoneById = new Map(phones.map((c) => [c.id, c.phone]))
+  const checks = await getNutritionChecks(plans.map((p) => p.clientId))
 
   return NextResponse.json({
     types: NUTRITION_TYPES.map((t) => ({ key: t.key, label: t.label, months: t.months })),
+    findings: NUTRITION_FINDINGS,
+    actions: TRAINING_ACTIONS,
     plans: plans.map((p) => ({
       planId: p.planId,
       clientId: p.clientId,
@@ -36,6 +41,7 @@ export async function GET(req: Request) {
       end: p.end,
       daysLeft: p.daysLeft,
       standby: p.standby,
+      checks: checks.get(p.clientId) ?? [],
     })),
   })
 }

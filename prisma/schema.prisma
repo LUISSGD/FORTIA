@@ -102,6 +102,7 @@ model Client {
   automationLogs    AutomationLog[]
   trialClasses      TrialClass[]
   nutritionPlans    NutritionPlan[]
+  nutritionChecks   NutritionCheck[]
 }
 
 model Payment {
@@ -990,4 +991,26 @@ model NutritionPlan {
   createdAt      DateTime  @default(now())
 
   @@index([clientId])
+}
+
+// Control de nutrición: el alumno pasó control con la nutricionista. Lo ven los entrenadores (app y Fortia Chats)
+// para decidir si hay que ajustar el entrenamiento; el entrenador marca "revisado".
+model NutritionCheck {
+  id             String    @id @default(cuid())
+  clientId       String
+  client         Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date           DateTime // día de calendario del control
+  weight         Float? // kg
+  bodyFat        Float? // % de grasa corporal
+  muscleMass     Float? // kg de masa muscular
+  findings       String[]  @default([]) // claves de NUTRITION_FINDINGS
+  comment        String?
+  trainingAction String    @default("MANTENER") // MANTENER | AJUSTAR | CAMBIAR
+  createdBy      String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime  @default(now())
+
+  @@index([clientId, date])
 }
