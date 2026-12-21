@@ -111,6 +111,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
           <div>
             <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: {t.recoverPen > 0 ? "vender a ex alumnos y alumnos nuevos" : "vender a alumnos nuevos"}</p>
             <p className="text-3xl font-bold tabular-nums text-gray-900">{S(t.newSales)}</p>
+            {t.catchUp > 0 && <p className="text-sm text-gray-700">Es el mínimo para no deber más. Para bajar la deuda: <b>{S(t.newSales + t.catchUp)}</b> ({t.totalClients} alumnos nuevos).</p>}
           </div>
           <div className="flex flex-wrap rounded-lg bg-gray-100 p-1 text-xs" role="group" aria-label="Con qué renovación se calcula">
             {([["real", `Si renueva ${realRate}% (como hoy)`], ["goal", `Si renueva ${goals.retention}% (meta)`], ["all", "Si renuevan todos"]] as const).map(([g, label]) => (
@@ -126,7 +127,11 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
             [now ? "Renovaciones: ya cobradas y por cobrar" : scenario === "real" ? "Renovaciones que de verdad se esperan" : scenario === "goal" ? `Renovaciones si se llega al ${goals.retention}%` : "Renovaciones si renuevan todos", `− ${S(t.renewals)}`],
             ["Pases de día, productos y nutrición", `− ${S(t.other)}`],
           ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">{k}</dt><dd className="shrink-0 tabular-nums text-gray-900">{v}</dd></div>)}
-          <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>Falta vender</dt><dd className="tabular-nums">{S(t.newSales)}</dd></div>
+          <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>{t.catchUp > 0 ? "Vender para que la deuda no crezca" : "Falta vender"}</dt><dd className="shrink-0 tabular-nums">{S(t.newSales)}</dd></div>
+          {t.catchUp > 0 && <>
+            <div className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">Parte de lo atrasado, para pagarlo en {goals.catchUpMonths} meses</dt><dd className="shrink-0 tabular-nums text-gray-900">+ {S(t.catchUp)}</dd></div>
+            <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>Vender para además bajar la deuda</dt><dd className="shrink-0 tabular-nums">{S(t.newSales + t.catchUp)}</dd></div>
+          </>}
         </dl>
 
         {now ? (
@@ -145,7 +150,6 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
         <p className="mt-3 text-sm text-gray-700">
           {now && daysLeft <= 14 && bookLeft / weeks > 25 ? <>Quedan {daysLeft} días: todo lo que se venda cuenta, pero esta meta ya no se alcanza solo con clases de prueba. Cobren los <b>{cur.pending} vencimientos pendientes ({S(cur.pendingPen)})</b> y agenden desde hoy las pruebas de {name(rows[1].month).toLowerCase()}: hacen falta <b>{Math.ceil(rows[1].trialsToBook / weeksIn(rows[1].month))} por semana</b>.</> : bookLeft > 0 ? <>Hay que agendar <b>{Math.ceil(bookLeft / weeks)} clases de prueba por semana</b>{now ? ` en los ${daysLeft} días que quedan` : ""}. Cada alumno nuevo paga en promedio {S(p.ticket)} al entrar.</> : "Ya están agendadas las clases de prueba necesarias."}
         </p>
-        {t.catchUp > 0 && <p className="mt-1 text-sm text-gray-700">Para pagar además lo que ya se debe ({S(real[0].paceDebt)} al cerrar {name(data.month).toLowerCase()}) en {goals.catchUpMonths} meses, hay que sumar <b>{S(t.catchUp)}</b> al mes.</p>}
       </section>}
 
       {focus && <Sources data={data} t={t} retention={scenario === "real" ? realRate : scenario === "goal" ? goals.retention : 100} usual={usual} />}
@@ -211,20 +215,31 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
       {/* Metas hasta junio */}
       <section className={card}>
         <h2 className="font-bold text-gray-900">Metas mes a mes</h2>
-        <p className="text-xs text-gray-500">Renovando el {{ real: realRate, goal: goals.retention, all: 100 }[scenario]}% y cumpliendo la meta de cada mes. Si un mes no se cumple, el siguiente sube solo.</p>
+        <p className="text-xs text-gray-600">Renovando el {{ real: realRate, goal: goals.retention, all: 100 }[scenario]}%. “Mínimo” cubre solo ese mes: la deuda se queda igual. “Con lo atrasado” además la paga en {goals.catchUpMonths} meses. Lo que no se cumpla un mes se suma a la deuda.</p>
         <div className="mt-2 overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
-            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Meta de venta</th><th>Alumnos nuevos</th><th>Pruebas dadas</th><th>Deuda si no cambia nada</th></tr></thead>
+          <table className="w-full min-w-[640px] text-sm">
+            <thead><tr className="text-right align-bottom text-xs text-gray-500 [&>th]:px-1 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Vender: mínimo</th><th>Vender: con lo atrasado</th><th>Alumnos nuevos</th><th>Deuda si se cumple</th><th>Deuda si no cambia nada</th></tr></thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map((r) => (
-                <tr key={r.month} className={cn("text-right tabular-nums [&>td]:py-1.5", r.month === month && "bg-gray-50")}>
-                  <td className="text-left">{name(r.month)}</td><td>{S(r.obligations)}</td><td>{S(r.renewals)}</td>{r.month === data.month && data.focus !== data.month ? <td colSpan={3} className="text-gray-600">Cierre: solo cobrar</td> : <><td className="font-bold">{S(r.newSales)}</td><td>{r.newClients}</td><td>{r.trials}</td></>}
+                <tr key={r.month} className={cn("text-right tabular-nums [&>td]:whitespace-nowrap [&>td]:px-1 [&>td]:py-1.5", r.month === month && "bg-gray-50")}>
+                  <td className="text-left">{name(r.month)}</td><td>{S(r.obligations)}</td><td>{S(r.month === data.month && data.focus !== data.month ? real[0].renewals : r.renewals)}</td>
+                  {r.month === data.month && data.focus !== data.month ? <td colSpan={3} className="text-gray-600">Cierre: solo cobrar</td> : <><td>{S(r.newSales)}</td><td className="font-bold">{S(r.newSales + r.catchUp)}</td><td>{r.totalClients}</td></>}
+                  <td className="text-emerald-700">{S(r.goalDebt)}</td>
                   <td className="text-red-700">{S(real.find((x) => x.month === r.month)!.paceDebt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <h3 className="mt-4 text-sm font-semibold text-gray-900">Qué incluye la deuda al cerrar {name(data.month).toLowerCase()}</h3>
+        <dl className="mt-1 max-w-xl divide-y divide-gray-100 text-sm">
+          {[
+            [`Atrasado de meses anteriores (${data.arrearsByMonth.map((a) => `${name(a.month).toLowerCase()} ${S(a.pen)}`).join(", ") || "nada"})`, S(p.arrears)],
+            [`Falta pagar de ${name(data.month).toLowerCase()}`, `+ ${S(p.owedNow - p.arrears)}`],
+            ...(data.cash ? [[`Hay en la cuenta (${dm(data.cash.date)})`, `− ${S(data.cash.pen)}`], ["Lo más probable que todavía entre este mes", `− ${S(real[0].paceIncome - cur.income)}`]] : []),
+          ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">{k}</dt><dd className="shrink-0 tabular-nums text-gray-900">{v}</dd></div>)}
+          <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>Deuda al cerrar {name(data.month).toLowerCase()}</dt><dd className="shrink-0 tabular-nums text-red-700">{S(real[0].paceDebt)}</dd></div>
+        </dl>
       </section>
 
       <div className="grid items-start gap-4 md:grid-cols-2">

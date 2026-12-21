@@ -93,6 +93,10 @@ export type MonthTarget = {
   trialsToBook: number
   /** Extra al mes para ponerse al día con lo atrasado */
   catchUp: number
+  /** Alumnos nuevos si además se paga la parte de lo atrasado */
+  totalClients: number
+  /** Deuda al cerrar el mes si se cumple la meta con lo atrasado incluido */
+  goalDebt: number
   /** Si las ventas siguen como hasta ahora */
   paceIncome: number
   paceResult: number
@@ -104,6 +108,9 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
   const [first, last] = [i.months[0], i.months.at(-1)!]
   const base = new Map<string, number>()
   for (const p of i.plans) roll(base, { ...p, first: p.first === undefined || rate >= 1 ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, first, last)
+  // La deuda de partida es la misma en todos los escenarios: lo que falta de este mes, a la probabilidad real
+  const realNow = new Map<string, number>()
+  for (const p of i.plans) roll(realNow, p, i.realRate, first, first)
   // Renovaciones futuras de lo que se venda desde el próximo mes (si se cumple la meta / al ritmo actual)
   const fromGoal = new Map<string, number>(), fromPace = new Map<string, number>()
   const cohort = (into: Map<string, number>, month: string, amount: number) => {
@@ -113,7 +120,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
   const closing = isHolidayClose(i.today)
   const left = (daysInMonth - Number(i.today.slice(8, 10))) / daysInMonth
-  let debt = i.arrears, startDebt = 0
+  let debt = i.arrears, startDebt = 0, goalDebt = 0
 
   return i.months.map((month, k) => {
     const now = k === 0
@@ -134,13 +141,17 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     if (!now) cohort(fromPace, month, paceNew)
     const paceResult = paceIncome - obligations
     // Este mes se parte de lo que de verdad se debe y hay en la cuenta; después se suma el resultado de cada mes
-    const toCome = paceIncome - i.received.newSales - i.received.renewals - i.received.other
+    const toCome = (realNow.get(month) ?? 0) + other + paceNew - i.received.newSales - i.received.other
     debt = Math.max(0, now && i.cash !== null ? i.owedNow - i.cash - toCome : debt - paceResult)
-    if (now) startDebt = debt
+    if (now) startDebt = goalDebt = debt
     const r = Math.round
+    const catchUp = now || k > i.goals.catchUpMonths ? 0 : startDebt / i.goals.catchUpMonths
+    // Si las renovaciones ya cubren el mes, lo que sobra también baja la deuda
+    if (!now) goalDebt = Math.max(0, goalDebt - catchUp - Math.max(0, renewals + other - needed))
+    const totalClients = Math.ceil((newSales + catchUp - recoverPen) / Math.max(1, i.ticket))
     return {
       month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), recoverPen: r(recoverPen), recoverClients: recoverPen > 0 ? back!.clients : 0, newClients, trials,
-      trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: now || k > i.goals.catchUpMonths ? 0 : r(startDebt / i.goals.catchUpMonths),
+      trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: r(catchUp), totalClients, goalDebt: r(goalDebt),
       paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
     }
   })

@@ -164,6 +164,8 @@ export async function getSalesBoard() {
       pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals, recover,
     },
     realRate, settledCount, cash,
+    /** Meses anteriores con pagos pendientes (solo totales) */
+    arrearsByMonth: [...oblig].filter(([k, o]) => k < month && o.pending > 1).sort(([a], [b]) => a.localeCompare(b)).map(([k, o]) => ({ month: k, pen: Math.round(o.pending) })),
     history,
     trials: { recent, showUp: Math.round(showUp * 100), unmarked: tr.filter((t) => t.status === "SCHEDULED" && t.ymd < today).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
       noShow: tr.filter((t) => t.status === "NO_SHOW" && t.ymd >= addDaysYmd(today, -45)).map((t) => ({ name: t.name, date: t.ymd })).reverse(),
