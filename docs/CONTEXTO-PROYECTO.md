@@ -139,6 +139,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   a la tasa **real** (`realRenewalRate()`: vencimientos de hace 30 a 120 días) − otros ingresos; de ahí alumnos nuevos (ticket promedio) y clases de prueba
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
   Tres escenarios: tasa real, meta de retención y "Si renuevan todos" (tope para comparar; el mensaje de WhatsApp al equipo usa entonces la meta).
+  Desde el 20 de diciembre (`isHolidayClose()`) no se cuenta con alumnos nuevos: diciembre muestra solo el cierre (cobrar) y la pantalla abre en enero (`focusMonth()`).
+  "De dónde sale la meta": renovaciones, ex alumnos (`recover`: los que no renovaron en 4 meses × la tasa medida de los que volvieron tras >30 días) y alumnos nuevos.
+  Abre con la meta de retención, no con la tasa real.
   Metas (retención 75, conversión 40, colchón 10, meses para lo atrasado 6) en `AppSetting` `sales_goals`, solo las cambia el admin. **No muestra el detalle de
   Obligaciones** (hay sueldos), solo totales. Cliente nuevo = mes de su primer pago de plan. Prueba vendida = enlazada a un cliente o ficha creada esos días con
   el mismo nombre/celular. El **Plan del mes** también cuenta las renovaciones a la tasa real (`price` ya multiplicado, `fullPrice` completo).

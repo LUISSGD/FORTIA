@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma"
 import { calendarYmd } from "@/lib/calendar"
+import { normalizePhone } from "@/lib/phone"
 import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSetting } from "@/lib/app-settings"
 import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
 import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
-import { addMonths, DEFAULT_GOALS, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
+import { addMonths, DEFAULT_GOALS, focusMonth, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
 
 // Datos de "Objetivos de ventas": obligaciones, ingresos nuevos y de renovación, alumnos que no renovaron y clases de prueba.
 // No devuelve el detalle de las obligaciones (hay sueldos): el equipo de ventas solo ve el total del mes.
@@ -137,26 +138,40 @@ export async function getSalesBoard() {
   const from = addDaysYmd(today, -120)
   const openIds = new Set(cycles.filter((c) => c.status === "upcoming").map((c) => c.clientId))
   const lastEnd = new Map(cycles.map((c) => [c.clientId, c.id])) // vienen ordenados por fecha de fin
+  // ── A quién recuperar: uno por alumno (su último plan), sin los que ya volvieron
+  const lost = cycles
+    .filter((c) => !openIds.has(c.clientId) && lastEnd.get(c.clientId) === c.id)
+    .filter((c) => (c.status === "lost" || c.status === "overdue") && c.end >= from && c.end <= today && c.amountPen > 0)
+    .map((c) => ({ clientId: c.clientId, name: c.name, trainer: c.trainer, plan: c.plan, end: c.end, amount: c.amountPen, overdue: c.status === "overdue", hasPhone: !!normalizePhone(c.phone) }))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.end.localeCompare(a.end))
+  // Cuántos volvieron después de más de 30 días sin plan, de todos los que se fueron
+  const returned = cycles.filter((c) => c.gapDays !== null && c.gapDays > 30).length
+  const gone = cycles.filter((c) => c.status === "lost" && c.amountPen > 0 && lastEnd.get(c.clientId) === c.id).length
+  const returnRate = returned + gone >= 15 ? returned / (returned + gone) : 0.15
+  const pool = lost.filter((c) => !c.overdue)
+  const focus = focusMonth(today)
+  // En el mes en curso solo cuenta lo que queda del mes
+  const monthLeft = focus === month ? 1 - (Number(today.slice(8, 10)) - 1) / 31 : 1
+  const recover = { month: focus, clients: Math.round(pool.length * returnRate * monthLeft), pen: Math.round(pool.reduce((s, c) => s + c.amount, 0) * returnRate * monthLeft) }
+  const dueFocus = open.filter((c) => c.end.startsWith(focus))
   return {
-    today, month, goals,
+    today, month, goals, focus,
+    recovery: { returned, gone, pool: pool.length, withPhone: pool.filter((c) => c.hasPhone).length },
+    due: { count: dueFocus.length, pen: Math.round(dueFocus.reduce((s, c) => s + c.amountPen, 0)) },
     projection: {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen, renewals: cur.renewalIncome, other: cur.other },
-      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
+      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals, recover,
     },
     realRate, settledCount, cash,
     history,
     trials: { recent, showUp: Math.round(showUp * 100), unmarked: tr.filter((t) => t.status === "SCHEDULED" && t.ymd < today).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
+      noShow: tr.filter((t) => t.status === "NO_SHOW" && t.ymd >= addDaysYmd(today, -45)).map((t) => ({ name: t.name, date: t.ymd })).reverse(),
       undecided: tr.filter((t) => t.status === "ATTENDED" && !t.won && t.enrolled === null).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
       reasons: Object.entries(tr.filter((t) => t.enrolled === false).reduce<Record<string, number>>((o, t) => ({ ...o, [t.reason ?? "Sin motivo"]: (o[t.reason ?? "Sin motivo"] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]) },
     base: { clients: open.length, monthly: Math.round(monthly), perClient: open.length ? Math.round(monthly / open.length) : 0 },
-    /** A quién recuperar: no renovaron en los últimos 4 meses, o ya vencieron y siguen sin pagar */
-    lost: cycles
-      // Uno por alumno (su último plan) y sin los que ya volvieron
-      .filter((c) => !openIds.has(c.clientId) && lastEnd.get(c.clientId) === c.id)
-      .filter((c) => (c.status === "lost" || c.status === "overdue") && c.end >= from && c.end <= today && c.amountPen > 0)
-      .map((c) => ({ clientId: c.clientId, name: c.name, trainer: c.trainer, plan: c.plan, end: c.end, amount: c.amountPen, overdue: c.status === "overdue" }))
-      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.end.localeCompare(a.end)),
+    /** No renovaron en los últimos 4 meses, o ya vencieron y siguen sin pagar */
+    lost,
   }
 }
 export type SalesBoardData = Awaited<ReturnType<typeof getSalesBoard>>

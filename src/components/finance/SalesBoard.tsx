@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Btn, Field, Input, Modal, api } from "@/components/coaching/kit"
 import { trainerStyle } from "@/lib/trainers"
-import { projectTargets, type SalesGoals } from "@/lib/finance/sales-rules"
+import { projectTargets, type MonthTarget, type SalesGoals } from "@/lib/finance/sales-rules"
 import type { SalesBoardData } from "@/lib/finance/sales-goals"
 
 // Objetivos de ventas: la meta del mes en soles, alumnos y clases de prueba, y por qué existe (lo que hay que pagar y quién no renovó).
@@ -16,6 +16,7 @@ const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", 
 const name = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1]
 const S = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.abs(Math.round(n)).toLocaleString("es-PE")}`
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
+const weeksIn = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate() / 7
 const card = "rounded-xl border border-gray-200 bg-white p-3 md:p-4"
 
 function Progress({ label, done, goal, money }: { label: string; done: number; goal: number; money?: boolean }) {
@@ -35,8 +36,8 @@ function Progress({ label, done, goal, money }: { label: string; done: number; g
 
 export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: SalesBoardData; isAdmin: boolean; canOpenClients: boolean }) {
   const { goals, history, realRate, base, trials, projection: p } = data
-  const [month, setMonth] = useState(data.month)
-  const [scenario, setScenario] = useState<"real" | "goal" | "all">("real")
+  const [month, setMonth] = useState(data.focus)
+  const [scenario, setScenario] = useState<"real" | "goal" | "all">("goal")
   const [editing, setEditing] = useState(false)
   const real = useMemo(() => projectTargets(p, realRate / 100), [p, realRate])
   const better = useMemo(() => projectTargets(p, goals.retention / 100), [p, goals.retention])
@@ -46,6 +47,9 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
   const t = rows.find((r) => r.month === month)!
   const tReal = real.find((r) => r.month === month)!, tBetter = better.find((r) => r.month === month)!
   const now = month === data.month
+  // Cierre de diciembre: ya no se espera que entre nadie nuevo, solo se cobra
+  const closing = now && data.focus !== data.month
+  const focus = month === data.focus
   const cur = history.at(-1)!
   const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
   const daysLeft = now ? lastDay - Number(data.today.slice(8, 10)) + 1 : lastDay
@@ -54,25 +58,30 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
   const closed = history.filter((h) => !h.current)
   const lostN = closed.slice(-3).reduce((s, h) => s + h.lost, 0), lostPen = closed.slice(-3).reduce((s, h) => s + h.lostPen, 0)
   const newPen = closed.slice(-3).reduce((s, h) => s + h.newPen, 0), newN = closed.slice(-3).reduce((s, h) => s + h.newClients, 0)
+  const usual = closed.slice(-4).map((h) => h.newClients)
   const breakEven = Math.ceil(Math.max(0, t.needed - p.otherAvg) / Math.max(1, base.perClient))
   const end = real.at(-1)!
   const conv = trials.recent
 
   // Al equipo no se le manda la meta con el 100 %: sería una meta demasiado baja
-  const m = scenario === "all" ? tBetter : t
+  // En el cierre de diciembre se manda la meta del mes que se está trabajando (enero)
+  const goalMonth = closing ? data.focus : month
+  const m = (scenario === "all" ? better : rows).find((r) => r.month === goalMonth)!
+  const mReal = real.find((r) => r.month === goalMonth)!, mBetter = better.find((r) => r.month === goalMonth)!
   const message = [
-    `*FORTIA · META DE ${name(month).toUpperCase()}*`, "",
+    `*FORTIA · META DE ${name(goalMonth).toUpperCase()}*`, "",
     `Hay que pagar: ${S(m.obligations)}`,
     `Va a entrar por renovaciones y otros: ${S(m.renewals + m.other)}`,
-    `*Falta vender a alumnos nuevos: ${S(m.newSales)}*`, "",
-    ...(now ? [`Vendido hasta hoy: ${S(cur.newPen)} (${cur.newClients} alumnos nuevos)`, ""] : []),
+    `*Falta vender: ${S(m.newSales)}*`, "",
+    ...(now && !closing ? [`Vendido hasta hoy: ${S(cur.newPen)} (${cur.newClients} alumnos nuevos)`, ""] : []),
     "*Qué tenemos que lograr:*",
-    `- ${m.newClients} alumnos nuevos`,
+    ...(m.recoverClients ? [`- Que vuelvan ${m.recoverClients} ex alumnos (${S(m.recoverPen)})`] : []),
+    `- ${m.newClients} alumnos nuevos (${S(m.newSales - m.recoverPen)})`,
     `- ${m.trials} clases de prueba dadas (agendar ${m.trialsToBook}, porque algunos faltan)`,
     `- Vender ${goals.conversion} de cada 100 clases de prueba`,
     `- Que renueven ${goals.retention} de cada 100 alumnos (hoy: ${realRate})`, "",
     `En los últimos 3 meses no renovaron ${lostN} alumnos: ${S(lostPen)}.`,
-    ...(scenario === "real" && tReal.newClients > tBetter.newClients ? [`Si llegamos a ${goals.retention}% de renovación, bastan ${tBetter.newClients} alumnos nuevos en vez de ${tReal.newClients}.`] : []),
+    ...(scenario === "real" && mReal.newClients > mBetter.newClients ? [`Si llegamos a ${goals.retention}% de renovación, bastan ${mBetter.newClients} alumnos nuevos en vez de ${mReal.newClients}.`] : []),
   ].join("\n")
 
   return (
@@ -90,15 +99,17 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
 
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Mes">
         {rows.map((r) => (
-          <button key={r.month} type="button" role="tab" aria-selected={r.month === month} onClick={() => setMonth(r.month)} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", r.month === month ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200")}>{r.month === data.month ? `${name(r.month)} (este mes)` : name(r.month)}</button>
+          <button key={r.month} type="button" role="tab" aria-selected={r.month === month} onClick={() => setMonth(r.month)} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", r.month === month ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200")}>{r.month === data.month ? `${name(r.month)} (${data.focus !== data.month ? "cierre" : "este mes"})` : name(r.month)}</button>
         ))}
       </div>
 
+      {closing && <MonthClose data={data} t={tReal} />}
+
       {/* La meta */}
-      <section className="rounded-xl border border-gray-900 bg-white p-4">
+      {!closing && <section className="rounded-xl border border-gray-900 bg-white p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: vender a alumnos nuevos</p>
+            <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: {t.recoverPen > 0 ? "vender a ex alumnos y alumnos nuevos" : "vender a alumnos nuevos"}</p>
             <p className="text-3xl font-bold tabular-nums text-gray-900">{S(t.newSales)}</p>
           </div>
           <div className="flex flex-wrap rounded-lg bg-gray-100 p-1 text-xs" role="group" aria-label="Con qué renovación se calcula">
@@ -132,15 +143,17 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
           </div>
         )}
         <p className="mt-3 text-sm text-gray-700">
-          {now && daysLeft <= 14 && bookLeft / weeks > 25 ? <>Quedan {daysLeft} días: todo lo que se venda cuenta, pero esta meta ya no se alcanza solo con clases de prueba. Cobren los <b>{cur.pending} vencimientos pendientes ({S(cur.pendingPen)})</b> y agenden desde hoy las pruebas de {name(rows[1].month).toLowerCase()}: hacen falta <b>{Math.ceil(rows[1].trialsToBook / 4.3)} por semana</b>.</> : bookLeft > 0 ? <>Hay que agendar <b>{Math.ceil(bookLeft / weeks)} clases de prueba por semana</b>{now ? ` en los ${daysLeft} días que quedan` : ""}. Cada alumno nuevo paga en promedio {S(p.ticket)} al entrar.</> : "Ya están agendadas las clases de prueba necesarias."}
+          {now && daysLeft <= 14 && bookLeft / weeks > 25 ? <>Quedan {daysLeft} días: todo lo que se venda cuenta, pero esta meta ya no se alcanza solo con clases de prueba. Cobren los <b>{cur.pending} vencimientos pendientes ({S(cur.pendingPen)})</b> y agenden desde hoy las pruebas de {name(rows[1].month).toLowerCase()}: hacen falta <b>{Math.ceil(rows[1].trialsToBook / weeksIn(rows[1].month))} por semana</b>.</> : bookLeft > 0 ? <>Hay que agendar <b>{Math.ceil(bookLeft / weeks)} clases de prueba por semana</b>{now ? ` en los ${daysLeft} días que quedan` : ""}. Cada alumno nuevo paga en promedio {S(p.ticket)} al entrar.</> : "Ya están agendadas las clases de prueba necesarias."}
         </p>
         {t.catchUp > 0 && <p className="mt-1 text-sm text-gray-700">Para pagar además lo que ya se debe ({S(real[0].paceDebt)} al cerrar {name(data.month).toLowerCase()}) en {goals.catchUpMonths} meses, hay que sumar <b>{S(t.catchUp)}</b> al mes.</p>}
-      </section>
+      </section>}
+
+      {focus && <Sources data={data} t={t} retention={scenario === "real" ? realRate : scenario === "goal" ? goals.retention : 100} usual={usual} />}
 
       {/* Los tres objetivos */}
       <section className="grid gap-2 md:grid-cols-3">
         {[
-          { title: "Retención: que renueven", real: `${realRate}%`, goal: `${goals.retention}%`, ok: realRate >= goals.retention, note: tReal.newClients > tBetter.newClients ? `Llegar a la meta equivale a ${tReal.newClients - tBetter.newClients} alumnos nuevos menos por conseguir en ${name(month).toLowerCase()}.` : "Es lo que más baja la meta de venta." },
+          { title: "Retención: que renueven", real: `${realRate}%`, goal: `${goals.retention}%`, ok: realRate >= goals.retention, note: !closing && tReal.newClients > tBetter.newClients ? `Llegar a la meta equivale a ${tReal.newClients - tBetter.newClients} alumnos nuevos menos por conseguir en ${name(month).toLowerCase()}.` : "Es lo que más baja la meta de venta." },
           { title: "Conversión de clases de prueba", real: conv.conversion === null ? "Sin datos" : `${conv.conversion}%`, goal: `${goals.conversion}%`, ok: (conv.conversion ?? 0) >= goals.conversion, note: `${conv.won} vendidas de ${conv.attended} dadas en 90 días.${conv.attended < 20 ? " Todavía son pocas para confiar en el dato." : ""}` },
           { title: "Alumnos que pagan", real: String(base.clients), goal: String(breakEven), ok: base.clients >= breakEven, note: `Con ${breakEven} alumnos pagando ${S(base.perClient)} al mes en promedio, FORTIA se sostiene.` },
         ].map((k) => (
@@ -201,11 +214,11 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
         <p className="text-xs text-gray-500">Renovando el {{ real: realRate, goal: goals.retention, all: 100 }[scenario]}% y cumpliendo la meta de cada mes. Si un mes no se cumple, el siguiente sube solo.</p>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[620px] text-sm">
-            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Meta de venta nueva</th><th>Alumnos nuevos</th><th>Pruebas dadas</th><th>Deuda si no cambia nada</th></tr></thead>
+            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Meta de venta</th><th>Alumnos nuevos</th><th>Pruebas dadas</th><th>Deuda si no cambia nada</th></tr></thead>
             <tbody className="divide-y divide-gray-100">
               {rows.map((r) => (
                 <tr key={r.month} className={cn("text-right tabular-nums [&>td]:py-1.5", r.month === month && "bg-gray-50")}>
-                  <td className="text-left">{name(r.month)}</td><td>{S(r.obligations)}</td><td>{S(r.renewals)}</td><td className="font-bold">{S(r.newSales)}</td><td>{r.newClients}</td><td>{r.trials}</td>
+                  <td className="text-left">{name(r.month)}</td><td>{S(r.obligations)}</td><td>{S(r.renewals)}</td>{r.month === data.month && data.focus !== data.month ? <td colSpan={3} className="text-gray-600">Cierre: solo cobrar</td> : <><td className="font-bold">{S(r.newSales)}</td><td>{r.newClients}</td><td>{r.trials}</td></>}
                   <td className="text-red-700">{S(real.find((x) => x.month === r.month)!.paceDebt)}</td>
                 </tr>
               ))}
@@ -254,6 +267,69 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
       </details>
       {editing && <GoalsModal goals={goals} onClose={() => setEditing(false)} />}
     </div>
+  )
+}
+
+/** Cierre de diciembre: cuánto falta cobrar y con cuánto se llega a fin de mes. */
+function MonthClose({ data, t }: { data: SalesBoardData; t: MonthTarget }) {
+  const cur = data.history.at(-1)!
+  return (
+    <section className="rounded-xl border border-gray-900 bg-white p-4">
+      <p className="text-sm font-semibold text-gray-600">Cierre de {name(data.month).toLowerCase()}: falta cobrar de renovaciones</p>
+      <p className="text-3xl font-bold tabular-nums text-gray-900">{S(cur.pendingPen)}</p>
+      <p className="mt-1 text-sm text-gray-700">Por los feriados ya no se cuenta con alumnos nuevos. Lo que queda del mes es para cobrar los <b>{cur.pending} vencimientos pendientes</b> y dejar agendado {name(data.focus).toLowerCase()}.</p>
+      <dl className="mt-3 divide-y divide-gray-100 text-sm">
+        {[
+          ["Ya entró este mes", S(cur.income)],
+          ["Lo más probable que todavía entre", `+ ${S(t.paceIncome - cur.income)}`],
+          ["Hay que pagar", `− ${S(t.obligations)}`],
+        ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">{k}</dt><dd className="shrink-0 tabular-nums text-gray-900">{v}</dd></div>)}
+        <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>{t.paceResult < 0 ? "Faltaría para cubrir el mes" : "Sobraría"}</dt><dd className={cn("tabular-nums", t.paceResult < 0 && "text-red-700")}>{S(Math.abs(t.paceResult))}</dd></div>
+      </dl>
+      <Link href="/finances/renovaciones" className="mt-3 inline-block text-sm font-medium text-orange-700 hover:underline">Ver a quién cobrar →</Link>
+    </section>
+  )
+}
+
+/** De dónde sale la meta: primero lo más fácil (quien ya está), después quien ya estuvo y al final los nuevos. */
+function Sources({ data, t, retention, usual }: { data: SalesBoardData; t: MonthTarget; retention: number; usual: number[] }) {
+  const { recovery: r, trials, due, goals } = data
+  const list = (xs: { name: string; date: string }[]) => xs.map((x) => `${x.name} (${dm(x.date)})`).join(", ")
+  const toClose = trials.undecided.length + trials.noShow.length + trials.unmarked.length
+  const top = Math.max(...usual), low = Math.min(...usual)
+  const steps = [
+    { title: "Que renueven los que ya están", amount: t.renewals, goal: `${Math.ceil((due.count * retention) / 100)} de ${due.count} planes que vencen`, note: "Incluye también lo que se cobre de planes ya vencidos y de quienes renueven cada mes. Habla con ellos 10 días antes: salen en Hoy." },
+    ...(t.recoverPen > 0 ? [{ title: "Que vuelvan ex alumnos", amount: t.recoverPen, goal: `${t.recoverClients} de ${r.pool}`, note: `Antes volvieron ${r.returned} de ${r.returned + r.gone} que se fueron. ${r.withPhone < r.pool ? `Solo ${r.withPhone} de los ${r.pool} tienen celular en su ficha: consigue los demás primero.` : ""}` }] : []),
+    { title: "Que entren alumnos nuevos", amount: t.newSales - t.recoverPen, goal: `${t.newClients} alumnos`, note: `${t.trials} clases de prueba dadas y vender ${goals.conversion} de cada 100. Para eso hay que agendar ${t.trialsToBook}, unas ${Math.ceil(t.trialsToBook / weeksIn(t.month))} por semana.` },
+  ]
+  return (
+    <section className={card}>
+      <h2 className="font-bold text-gray-900">De dónde sale la meta de {name(t.month).toLowerCase()}</h2>
+      <ol className="mt-2 divide-y divide-gray-100">
+        {steps.map((s, i) => (
+          <li key={s.title} className="flex items-start justify-between gap-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-gray-900">{i + 1}. {s.title}</p>
+              <p className="text-xs text-gray-600">{s.note}</p>
+            </div>
+            <div className="shrink-0 text-right"><p className="text-sm font-bold tabular-nums text-gray-900">{S(s.amount)}</p><p className="text-xs text-gray-600">{s.goal}</p></div>
+          </li>
+        ))}
+      </ol>
+      <p className={cn("mt-2 rounded-lg px-3 py-2 text-sm", t.newClients > top ? "bg-red-50 text-red-900" : "bg-emerald-50 text-emerald-900")}>
+        En los últimos {usual.length} meses entraron entre {low} y {top} alumnos nuevos por mes. {t.newClients > top ? `Esta meta pide ${t.newClients}, más que tu mejor mes: hay que renovar más o vender planes más largos.` : `Esta meta pide ${t.newClients}: se puede.`}
+      </p>
+      {toClose > 0 && (
+        <div className="mt-3 text-sm text-gray-700">
+          <p className="font-semibold text-gray-900">Empieza por estas {toClose} personas: ya mostraron interés</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {trials.undecided.length > 0 && <li><b>Asistieron y falta cerrar:</b> {list(trials.undecided)}</li>}
+            {trials.noShow.length > 0 && <li><b>No asistieron, volver a agendar:</b> {list(trials.noShow)}</li>}
+            {trials.unmarked.length > 0 && <li><b>Falta marcar si vinieron:</b> {list(trials.unmarked)}</li>}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }
 
