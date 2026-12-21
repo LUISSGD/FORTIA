@@ -57,6 +57,9 @@ export type ProjectionInput = {
   pace: number
   ticket: number
   arrears: number
+  /** Todo lo que falta pagar hoy (atrasado + este mes) y lo que hay en la cuenta (null = sin dato) */
+  owedNow: number
+  cash: number | null
   /** Asistencia a las clases de prueba agendadas (0 a 1) */
   showUp: number
   goals: SalesGoals
@@ -96,7 +99,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
   const [y, m] = first.split("-").map(Number)
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
   const left = (daysInMonth - Number(i.today.slice(8, 10))) / daysInMonth
-  let debt = i.arrears
+  let debt = i.arrears, startDebt = 0
 
   return i.months.map((month, k) => {
     const now = k === 0
@@ -114,11 +117,14 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const paceIncome = fixed + (fromPace.get(month) ?? 0) + other + paceNew
     if (!now) cohort(fromPace, month, paceNew)
     const paceResult = paceIncome - obligations
-    debt = Math.max(0, debt - paceResult)
+    // Este mes se parte de lo que de verdad se debe y hay en la cuenta; después se suma el resultado de cada mes
+    const toCome = paceIncome - i.received.newSales - i.received.renewals - i.received.other
+    debt = Math.max(0, now && i.cash !== null ? i.owedNow - i.cash - toCome : debt - paceResult)
+    if (now) startDebt = debt
     const r = Math.round
     return {
       month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
-      trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: now || k > i.goals.catchUpMonths ? 0 : r(i.arrears / i.goals.catchUpMonths),
+      trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: now || k > i.goals.catchUpMonths ? 0 : r(startDebt / i.goals.catchUpMonths),
       paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
     }
   })

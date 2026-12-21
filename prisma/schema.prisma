@@ -859,6 +859,8 @@ model TrialClass {
   durationMin   Int      @default(60)
   trainer       String?
   status        String   @default("SCHEDULED") // SCHEDULED | ATTENDED | NO_SHOW | CANCELLED
+  enrolled      Boolean? // se inscribió después de la clase: sí / no / todavía no se sabe (null)
+  lostReason    String? // por qué no se inscribió
   clientId      String?
   client        Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
   createdByName String?

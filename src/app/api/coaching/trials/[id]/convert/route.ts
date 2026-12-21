@@ -18,7 +18,7 @@ export async function POST(_request: Request, { params }: Ctx) {
     ...trial,
     intro: `Vino a clase de prueba el ${trial.trialDate.toISOString().slice(0, 10).split("-").reverse().join("/")}.`,
   })
-  const updated = await prisma.trialClass.update({ where: { id }, data: { clientId: client.id, status: trial.status === "SCHEDULED" ? "ATTENDED" : trial.status } })
+  const updated = await prisma.trialClass.update({ where: { id }, data: { clientId: client.id, enrolled: true, lostReason: null, status: trial.status === "SCHEDULED" ? "ATTENDED" : trial.status } })
   await syncLeadFromTrial(updated)
   return NextResponse.json({ clientId: client.id }, { status: 201 })
 }

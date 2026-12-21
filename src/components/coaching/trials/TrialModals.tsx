@@ -8,6 +8,7 @@ import { cn, whatsappUrl } from "@/lib/utils"
 import { TRAINERS, trainerStyle } from "@/lib/trainers"
 import { Btn, Field, Input, Modal, Select, Textarea, api } from "@/components/coaching/kit"
 import type { Trial } from "@/lib/coaching/trials"
+import { LOST_REASONS } from "@/lib/coaching/lead-rules"
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   SCHEDULED: { label: "Agendada", cls: "bg-amber-100 text-amber-800" },
@@ -26,7 +27,7 @@ export function TrialChip({ trial, onClick }: { trial: Trial; onClick: () => voi
       <div className="flex items-center gap-1 font-semibold text-amber-800">
         <Sparkles className="h-3 w-3 shrink-0" />{trial.startTime} · Prueba
       </div>
-      <p className="truncate text-gray-900">{trial.status === "ATTENDED" ? "✅ " : trial.status === "NO_SHOW" ? "❌ " : ""}{trial.firstName}</p>
+      <p className="truncate text-gray-900">{trial.enrolled ? "🎉 " : trial.status === "ATTENDED" ? "✅ " : trial.status === "NO_SHOW" ? "❌ " : ""}{trial.firstName}</p>
       {trial.trainer && <p className={cn("text-[10px]", trainerStyle(trial.trainer).sub)}>{trial.trainer}</p>}
     </button>
   )
@@ -55,7 +56,10 @@ export function TrialModals({ form, onCloseForm, detail, onCloseDetail, onEdit, 
   const router = useRouter()
   const [f, setF] = useState(EMPTY)
   const [saving, setSaving] = useState(false)
+  const [asking, setAsking] = useState(false)
   const set = (k: keyof typeof EMPTY, v: string) => setF((x) => ({ ...x, [k]: v }))
+
+  useEffect(() => { setAsking(false) }, [detail])
 
   useEffect(() => {
     if (!form) return
@@ -161,11 +165,33 @@ export function TrialModals({ form, onCloseForm, detail, onCloseDetail, onEdit, 
               <Btn variant="ghost" onClick={() => onEdit(detail)}><Pencil className="h-4 w-4" /> Editar</Btn>
             </div>
 
-            {canConvert && (
+            {detail.status === "ATTENDED" && !detail.clientId && (
+              <div className="space-y-2 rounded-lg border border-gray-200 p-3">
+                <p className="text-sm font-semibold text-gray-900">
+                  {detail.enrolled === true ? "Se inscribió 🎉" : detail.enrolled === false ? `No se inscribió${detail.lostReason ? `: ${detail.lostReason.toLowerCase()}` : ""}` : "¿Se inscribió?"}
+                </p>
+                {asking ? (
+                  <>
+                    <p className="text-xs text-gray-600">¿Por qué no?</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {LOST_REASONS.map((reason) => <Btn key={reason} size="sm" variant="outline" onClick={() => run(() => api(`/api/trainer/trials/${detail.id}`, "PATCH", { enrolled: false, lostReason: reason }), "Marcada: no se inscribió")}>{reason}</Btn>)}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {detail.enrolled !== true && <Btn size="sm" onClick={() => run(() => api(`/api/trainer/trials/${detail.id}`, "PATCH", { enrolled: true }), "Marcada: se inscribió 🎉")}>Sí, se inscribió</Btn>}
+                    {detail.enrolled !== false && <Btn size="sm" variant="outline" onClick={() => setAsking(true)}>No se inscribió</Btn>}
+                    {detail.enrolled !== null && <Btn size="sm" variant="ghost" onClick={() => run(() => api(`/api/trainer/trials/${detail.id}`, "PATCH", { enrolled: null }), "Queda por definir")}>Todavía no se sabe</Btn>}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {canConvert && detail.enrolled !== false && (
               detail.clientId ? (
                 <Btn variant="outline" className="w-full" onClick={() => router.push(`/coaching/clients/${detail.clientId}`)}>Ver su ficha de cliente →</Btn>
               ) : (
-                <Btn className="w-full" onClick={() => convert(detail)}><UserPlus className="h-4 w-4" /> Convertir en cliente</Btn>
+                <Btn className="w-full" onClick={() => convert(detail)}><UserPlus className="h-4 w-4" /> {detail.enrolled ? "Crear su ficha de cliente" : "Convertir en cliente"}</Btn>
               )
             )}
 

@@ -129,7 +129,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
         <p className="mt-3 text-sm text-gray-700">
           {now && daysLeft <= 14 && bookLeft / weeks > 25 ? <>Quedan {daysLeft} días: todo lo que se venda cuenta, pero esta meta ya no se alcanza solo con clases de prueba. Cobren los <b>{cur.pending} vencimientos pendientes ({S(cur.pendingPen)})</b> y agenden desde hoy las pruebas de {name(rows[1].month).toLowerCase()}: hacen falta <b>{Math.ceil(rows[1].trialsToBook / 4.3)} por semana</b>.</> : bookLeft > 0 ? <>Hay que agendar <b>{Math.ceil(bookLeft / weeks)} clases de prueba por semana</b>{now ? ` en los ${daysLeft} días que quedan` : ""}. Cada alumno nuevo paga en promedio {S(p.ticket)} al entrar.</> : "Ya están agendadas las clases de prueba necesarias."}
         </p>
-        {t.catchUp > 0 && <p className="mt-1 text-sm text-gray-700">Para pagar además lo atrasado ({S(p.arrears)}) en {goals.catchUpMonths} meses, hay que sumar <b>{S(t.catchUp)}</b> al mes.</p>}
+        {t.catchUp > 0 && <p className="mt-1 text-sm text-gray-700">Para pagar además lo que ya se debe ({S(real[0].paceDebt)} al cerrar {name(data.month).toLowerCase()}) en {goals.catchUpMonths} meses, hay que sumar <b>{S(t.catchUp)}</b> al mes.</p>}
       </section>
 
       {/* Los tres objetivos */}
@@ -187,7 +187,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-sm text-gray-700">Hoy hay <b>{S(p.arrears)}</b> de meses pasados sin pagar. Si se sigue vendiendo {S(p.pace)} al mes a alumnos nuevos y renueva el {realRate}%, en {name(end.month).toLowerCase()} la deuda sería de <b className="text-red-700">{S(end.paceDebt)}</b>.</p>
+        <p className="mt-3 text-sm text-gray-700">{data.cash ? <>Hoy falta pagar <b>{S(p.owedNow)}</b> ({S(p.arrears)} son de meses pasados) y en la cuenta hay <b>{S(data.cash.pen)}</b> (dato del {dm(data.cash.date)}). </> : <>Hoy hay <b>{S(p.arrears)}</b> de meses pasados sin pagar. </>}Si se sigue vendiendo {S(p.pace)} al mes a alumnos nuevos y renueva el {realRate}%, en {name(end.month).toLowerCase()} la deuda sería de <b className="text-red-700">{S(end.paceDebt)}</b>.</p>
       </section>
 
       {/* Metas hasta junio */}
@@ -231,7 +231,9 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
             {[["Agendadas", conv.booked], ["Asistieron", conv.attended], ["No asistieron", conv.noShow], ["Se vendieron", conv.won], ["Por venir", conv.upcoming]].map(([k, v]) => <div key={k} className="flex justify-between py-1.5"><dt className="text-gray-600">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
           </dl>
           <p className="mt-2 text-xs text-gray-600">De cada 100 agendadas asisten {trials.showUp}. Por eso hay que agendar más de las que se quieren dar.</p>
-          {trials.unmarked.length > 0 && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><b>{trials.unmarked.length} sin marcar.</b> Marca en la agenda si asistieron, o la conversión sale mal: {trials.unmarked.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}.</div>}
+          {trials.reasons.length > 0 && <p className="mt-2 text-xs text-gray-600">Por qué no se inscribieron: {trials.reasons.map(([r, n]) => `${r.toLowerCase()} (${n})`).join(", ")}.</p>}
+          {trials.undecided.length > 0 && <div className="mt-2 rounded-lg bg-violet-50 p-2 text-xs text-violet-900"><b>{trials.undecided.length} asistieron y falta decir si se inscribieron:</b> {trials.undecided.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}. Abre la clase en la agenda y márcalo.</div>}
+          {trials.unmarked.length > 0 && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><b>{trials.unmarked.length} sin marcar.</b> Falta poner en la agenda si asistieron: {trials.unmarked.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}.</div>}
         </section>
       </div>
 

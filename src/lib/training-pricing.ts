@@ -91,8 +91,14 @@ export function getAvailableModalidades(entrenador: Entrenador): Modalidad[] {
   return Object.keys(TRAINING_PRICING[entrenador] ?? {}) as Modalidad[]
 }
 
+/** Tarifas en pausa: no se ofrecen al registrar, pero el precio se conserva. La nueva de Head Coach (oct. 2026) nunca se usó (Luis, 21/12/2026). */
+const PAUSED: Partial<Record<Entrenador, Tarifa[]>> = { HEAD_COACH: ["REGULAR"] }
+
+/** Tarifas que se pueden elegir; la primera es la normal. */
 export function getAvailableTarifas(entrenador: Entrenador, modalidad: Modalidad): Tarifa[] {
-  return Object.keys(TRAINING_PRICING[entrenador]?.[modalidad] ?? {}) as Tarifa[]
+  const order: Tarifa[] = ["REGULAR", "ANTERIOR", "OPENING", "PERSONALIZADO"]
+  const has = TRAINING_PRICING[entrenador]?.[modalidad] ?? {}
+  return order.filter((t) => t in has && !PAUSED[entrenador]?.includes(t))
 }
 
 export function getAvailableNumPacks(entrenador: Entrenador, modalidad: Modalidad, tarifa: Tarifa): NumPacks[] {
