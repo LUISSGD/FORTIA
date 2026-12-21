@@ -55,6 +55,10 @@ export const STAFF_MODULES = [
     rules: [under("/finances/plan"), under("/api/finances/cash-plan"), only("/api/finances/obligations", "POST")],
   },
   {
+    key: "sales", label: "Objetivos de ventas", hint: "Meta del mes, retención, clases de prueba y total de obligaciones (sin detalle ni sueldos)", group: "Finanzas", href: "/ventas", byDefault: false, sensitive: true,
+    rules: [only("/ventas")],
+  },
+  {
     key: "projection", label: "Renovaciones", hint: "Quién renueva, cuánto tarda y cuánto se pierde (con montos)", group: "Finanzas", href: "/finances/renovaciones", byDefault: false, sensitive: true,
     rules: [under("/finances/renovaciones"), under("/finances/proyeccion"), under("/api/finances/renewal-projection")],
   },

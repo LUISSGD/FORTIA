@@ -122,6 +122,14 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   mediana de días, días sin plan, tramos de demora, sube/baja de plan). Montos en su moneda; totales en soles con `monthRate()`. Filtros: mes de
   vencimiento, tipo, entrenador, estado y búsqueda; tabla mes a mes. Avisa fechas dudosas (pago en el futuro, renovó >2 meses antes).
   `getRenewalProjection()` sigue existiendo para el Plan del mes.
+- **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones
+  a la tasa **real** (`realRenewalRate()`: vencimientos de hace 30 a 120 días) − otros ingresos; de ahí alumnos nuevos (ticket promedio) y clases de prueba
+  (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
+  Metas (retención 75, conversión 40, colchón 10, meses para lo atrasado 6) en `AppSetting` `sales_goals`, solo las cambia el admin. **No muestra el detalle de
+  Obligaciones** (hay sueldos), solo totales. Cliente nuevo = mes de su primer pago de plan. Prueba vendida = enlazada a un cliente o ficha creada esos días con
+  el mismo nombre/celular. El **Plan del mes** también cuenta las renovaciones a la tasa real (`price` ya multiplicado, `fullPrice` completo).
+  Obligaciones de ene-jun 2027 cargadas como proyección (nota "Proyectado: …"): fijas = dic 2026, variables = promedio oct-dic.
+- En Renovaciones, un paquete Elite cobrado como membresía y creado también como paquete EP cuenta **una sola vez** (se une por fecha ≤14 días).
 - **Cobranza** (`/finances/cobranza`, solo ADMIN): a quién escribir hoy por renovación o saldo, con el WhatsApp ya escrito
   (lo envía Luis, salvo lo que envía el bot de WhatsApp: ver abajo). Reglas puras en `src/lib/finance/collection-rules.ts`: activo vencido = se cobra cada
   7 días; "reactivar" solo para stand-by o "no renueva" (7 a 60 días). Cada paso queda en `FollowUp` (ciclo = fecha de

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth"
 import { denyUnless } from "@/lib/staff-access-server"
 import { calendarDate, calendarYmd } from "@/lib/calendar"
 import { getRenewalProjection } from "@/lib/finance/renewals"
+import { getRenewalCycles, realRenewalRate } from "@/lib/finance/renewal-cycles"
 
 // Plan del mes: caja, obligaciones priorizadas (con fecha límite) y ventas extra de un mes ("2026-10").
 
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
   const yearMonth = YM.test(q) ? q : thisMonth()
   const [y, m] = yearMonth.split("-").map(Number)
 
-  const [plan, pending, products, projection] = await Promise.all([
+  const [plan, pending, products, projection, cycles] = await Promise.all([
     prisma.cashPlan.findUnique({
       where: { yearMonth },
       include: {
@@ -42,7 +43,10 @@ export async function GET(request: Request) {
     }),
     prisma.membershipPlan.findMany({ where: { isActive: true }, select: { id: true, name: true, price: true }, orderBy: { name: "asc" } }),
     getRenewalProjection(yearMonth),
+    getRenewalCycles(),
   ])
+  // Las renovaciones no se cuentan completas: se multiplican por el % que de verdad renueva
+  const { rate: renewalRate } = realRenewalRate(cycles.cycles, cycles.today)
 
   const inPlan = new Set(plan?.items.map((i) => i.expenseId) ?? [])
   return NextResponse.json({
@@ -62,8 +66,9 @@ export async function GET(request: Request) {
       : { bankPen: 0, bankUsd: 0, exchangeRate: 3.45, bankUpdatedAt: null, notes: null, items: [], sales: [] },
     candidates: pending.filter((e) => !inPlan.has(e.id)).map((e) => ({ id: e.id, concept: e.concept, category: e.category, month: e.month, year: e.year, amount: e.amount, currency: e.currency })),
     products,
+    renewalRate,
     renewals: [
-      ...projection.clients.map((c) => ({ name: c.currency === "USD" ? `${c.name} (US$ ${c.price})` : c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: c.pricePen, willSkip: c.willSkip })),
+      ...projection.clients.map((c) => ({ name: c.currency === "USD" ? `${c.name} (US$ ${c.price})` : c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: Math.round(c.pricePen * renewalRate) / 100, fullPrice: c.pricePen, willSkip: c.willSkip })),
       // Saldos por cobrar de pagos parciales: entran como ingreso en su fecha límite
       ...projection.balances.map((b) => ({ name: b.currency === "USD" ? `${b.name} (US$ ${b.amount})` : b.name, end: b.dueDate, price: b.amountPen, willSkip: false, kind: "balance" as const })),
     ],

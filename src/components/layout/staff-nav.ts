@@ -3,7 +3,7 @@ import { staffScreens } from "@/lib/staff-access"
 
 const ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   today: Sun, clients: Users, training: Dumbbell, nutrition: Salad, finances: DollarSign, movements: ListOrdered, obligations: AlertCircle, plan: Target,
-  projection: TrendingUp, expenses: ClipboardList, debts: Landmark, reports: FileText, memberships: CreditCard, dashboard: LayoutDashboard,
+  projection: TrendingUp, sales: Target, expenses: ClipboardList, debts: Landmark, reports: FileText, memberships: CreditCard, dashboard: LayoutDashboard,
 }
 
 /** Pantallas que puede abrir el staff, con su ícono. */
