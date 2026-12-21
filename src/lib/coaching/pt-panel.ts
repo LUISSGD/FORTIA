@@ -90,7 +90,7 @@ export async function getPtPanel({ withMoney }: { withMoney: boolean }) {
     .filter((p) => (seen.has(p.clientId) ? false : (seen.add(p.clientId), true)))
 
   const followUps = withMoney
-    ? await prisma.followUp.findMany({ where: { kind: "PT", cycleKey: { in: current.map((p) => p.id) }, clientId: { in: current.map((p) => p.clientId) } }, orderBy: { at: "desc" } })
+    ? await prisma.followUp.findMany({ where: { kind: "PT", step: { notIn: ["MID", "TEN"] }, cycleKey: { in: current.map((p) => p.id) }, clientId: { in: current.map((p) => p.clientId) } }, orderBy: { at: "desc" } })
     : []
 
   const rows: PtRow[] = current.map((p) => {

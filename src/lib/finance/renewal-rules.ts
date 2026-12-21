@@ -39,6 +39,10 @@ export type RenewalCycle = {
   lastContact: string | null
   /** Cómo se registra en Cobranza (las dos pantallas comparten el seguimiento) */
   track: { kind: "RENEWAL" | "PT"; key: string }
+  /** Conversación a mitad del plan: si está contento y qué dijo */
+  mid: { ok: boolean; note: string | null } | null
+  /** Día en que dijo que lo estaba pensando (10 días antes) */
+  thinkingOn: string | null
   phone: string | null
   planId: string | null
   standby: boolean
@@ -124,6 +128,31 @@ export const oddsFor = (o: RenewalOdds, daysSinceEnd: number) => (daysSinceEnd <
 export function chance(c: RenewalCycle, odds: RenewalOdds, today: string) {
   if (c.status !== "upcoming" && c.status !== "overdue") return 0
   return c.promise && c.promise >= today ? PROMISE_RATE : oddsFor(odds, c.daysSinceEnd)
+}
+
+export const TALK_DAYS = 10
+/** Si lo está pensando, o ya se le escribió, se vuelve a preguntar a los 3 días. */
+export const TALK_AGAIN_DAYS = 3
+/** En planes muy cortos no hay conversación de mitad de plan. */
+export const MID_MIN_DAYS = 20
+
+/**
+ * Con quién conversar hoy, antes de que venza: TEN = le quedan 10 días o menos y no se sabe si continúa;
+ * FIX = a mitad del plan dijo algo que falta corregir; MID = pasó la mitad y nadie le ha preguntado cómo le va.
+ */
+export function renewalTalks(cycles: RenewalCycle[], today: string) {
+  const out: { c: RenewalCycle; step: "TEN" | "FIX" | "MID" }[] = []
+  for (const c of cycles) {
+    if (c.status !== "upcoming" || c.promise || c.skipped || c.standby || c.amountPen <= 0 || c.start > today) continue
+    const left = diffDaysYmd(c.end, today), length = diffDaysYmd(c.end, c.start)
+    if (left <= TALK_DAYS) {
+      const last = [c.thinkingOn, c.lastContact].filter((d): d is string => !!d).sort().at(-1)
+      if (!last || diffDaysYmd(today, last) >= TALK_AGAIN_DAYS) out.push({ c, step: "TEN" })
+    } else if (c.mid) {
+      if (!c.mid.ok) out.push({ c, step: "FIX" })
+    } else if (length >= MID_MIN_DAYS && left * 2 <= length) out.push({ c, step: "MID" })
+  }
+  return out
 }
 
 export type MonthGroup = "open" | "later" | "no" | "renewed"

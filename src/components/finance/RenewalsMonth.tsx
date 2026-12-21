@@ -7,16 +7,16 @@ import { toast } from "sonner"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { trainerStyle } from "@/lib/trainers"
-import { Btn, Field, Input, Modal, api } from "@/components/coaching/kit"
+import { Btn, api } from "@/components/coaching/kit"
+import { LaterModal, NoRenewModal } from "./RenewalAnswer"
 import AddPaymentDialog from "@/components/clients/AddPaymentDialog"
-import { monthRenewals, NO_RENEW_REASONS, PROMISE_RATE, type MonthGroup, type MonthRow, type RenewalCycle, type RenewalOdds } from "@/lib/finance/renewal-rules"
+import { monthRenewals, PROMISE_RATE, type MonthGroup, type MonthRow, type RenewalCycle, type RenewalOdds } from "@/lib/finance/renewal-rules"
 
 // Renovaciones del mes: se le pregunta a cada alumno si renueva y se anota. La proyección se arma sola con esas respuestas.
 
 const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
 const monthName = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1]
 const addMonth = (ym: string, n: number) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7)
-const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 const S = (n: number) => `S/ ${Math.round(n).toLocaleString("es-PE")}`
 const money = (n: number, c: string) => `${c === "USD" ? "US$" : "S/"} ${n.toLocaleString("es-PE", { maximumFractionDigits: 2 })}`
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
@@ -75,6 +75,8 @@ export default function RenewalsMonth({ cycles, today, odds, goal, plans, messag
             {broken && <p className="text-xs font-semibold text-red-700">Dijo que pagaba el {dm(r.promise!)} y no pagó</p>}
             {r.group === "later" && <p className="text-xs font-semibold text-violet-700">Paga el {dm(r.promise!)}{r.elsewhere ? `: se cuenta en ${monthName(r.promise!).toLowerCase()}` : ""}</p>}
             {r.group === "no" && <p className="text-xs text-gray-600">{r.skipReason ? `Motivo: ${r.skipReason.toLowerCase()}` : r.skipped ? "Dijo que no, sin motivo anotado" : r.standby ? "En stand-by" : "Pasaron 30 días"}</p>}
+            {r.mid && r.group !== "no" && <p className={cn("text-xs", r.mid.ok ? "text-emerald-700" : "font-medium text-red-700")}>{r.mid.ok ? "A mitad del plan estaba contento" : `Por corregir: ${r.mid.note ?? ""}`}</p>}
+            {r.thinkingOn && r.group === "open" && <p className="text-xs text-violet-700">El {dm(r.thinkingOn)} dijo que lo estaba pensando</p>}
             {r.lastContact && r.group !== "no" && <p className="text-xs text-gray-500">Le escribieron el {dm(r.lastContact)}</p>}
           </div>
           <div className="shrink-0 text-right">
@@ -175,29 +177,8 @@ export default function RenewalsMonth({ cycles, today, odds, goal, plans, messag
         </section>
       )}
 
-      {later && <LaterModal row={later} today={today} busy={!!busy} onClose={() => setLater(null)} onSave={(date) => save(later, { action: "later", date }, `Anotado: paga el ${dm(date)}`)} />}
-      {no && (
-        <Modal open onClose={() => setNo(null)} title={`¿Por qué no renueva ${no.name}?`}>
-          <p className="mb-3 text-sm text-gray-600">El motivo sirve para saber qué mejorar. Si después cambia de opinión, puedes deshacerlo.</p>
-          <div className="flex flex-wrap gap-2">{NO_RENEW_REASONS.map((reason) => <Btn key={reason} variant="outline" disabled={!!busy} onClick={() => save(no, { action: "no", reason }, "Anotado: no renueva")}>{reason}</Btn>)}</div>
-        </Modal>
-      )}
+      {later && <LaterModal name={later.name} end={later.end} promise={later.promise} today={today} busy={!!busy} onClose={() => setLater(null)} onSave={(date) => save(later, { action: "later", date }, `Anotado: paga el ${dm(date)}`)} />}
+      {no && <NoRenewModal name={no.name} busy={!!busy} onClose={() => setNo(null)} onSave={(reason) => save(no, { action: "no", reason }, "Anotado: no renueva")} />}
     </div>
-  )
-}
-
-function LaterModal({ row, today, busy, onClose, onSave }: { row: MonthRow; today: string; busy: boolean; onClose: () => void; onSave: (date: string) => void }) {
-  const [date, setDate] = useState(row.promise && row.promise >= today ? row.promise : "")
-  const endOfMonth = addDays(`${addMonth(today.slice(0, 7), 1)}-01`, -1)
-  return (
-    <Modal open onClose={onClose} title={`¿Cuándo renueva ${row.name}?`}>
-      <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          {[["Mañana", addDays(today, 1)], ["En 3 días", addDays(today, 3)], ["En una semana", addDays(today, 7)], ["Fin de mes", endOfMonth]].map(([l, d]) => <Btn key={l} size="sm" variant={date === d ? "primary" : "outline"} onClick={() => setDate(d)}>{l}</Btn>)}
-        </div>
-        <Field label="O elige la fecha en que pagará"><Input type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Btn variant="outline" onClick={onClose}>Cancelar</Btn><Btn disabled={!date || date < today || busy} onClick={() => onSave(date)}>Guardar</Btn></div>
-      </div>
-    </Modal>
   )
 }
