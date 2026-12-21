@@ -31,6 +31,12 @@ const addDays = (ymd: string, n: number) => {
   return d.toISOString().slice(0, 10)
 }
 
+/** Desde esta fecha de diciembre ya no se cuenta con alumnos nuevos (feriados): el mes se cierra solo cobrando. */
+const HOLIDAYS_FROM = "12-20"
+export const isHolidayClose = (today: string) => today.slice(5) >= HOLIDAYS_FROM
+/** Mes en el que se trabaja la meta de venta: en el cierre de diciembre, enero. */
+export const focusMonth = (today: string) => (isHolidayClose(today) ? addMonths(today.slice(0, 7), 1) : today.slice(0, 7))
+
 /** Suma a `into` lo que se espera cobrar de un plan que se va renovando con probabilidad `rate` cada vez que vence. */
 function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMonth: string, lastMonth: string) {
   let end = plan.end, weight = plan.first ?? rate
@@ -65,6 +71,8 @@ export type ProjectionInput = {
   /** Asistencia a las clases de prueba agendadas (0 a 1) */
   showUp: number
   goals: SalesGoals
+  /** Ex alumnos que se espera que vuelvan en el mes de trabajo (según cuántos volvieron antes) */
+  recover: { month: string; clients: number; pen: number }
 }
 
 export type MonthTarget = {
@@ -76,6 +84,9 @@ export type MonthTarget = {
   other: number
   /** Meta de venta nueva del mes para no generar deuda */
   newSales: number
+  /** Parte de la meta que se busca con ex alumnos; el resto, con alumnos nuevos */
+  recoverPen: number
+  recoverClients: number
   newClients: number
   /** Clases de prueba asistidas y agendadas (contando a los que faltan) */
   trials: number
@@ -100,6 +111,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
   }
   const [y, m] = first.split("-").map(Number)
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const closing = isHolidayClose(i.today)
   const left = (daysInMonth - Number(i.today.slice(8, 10))) / daysInMonth
   let debt = i.arrears, startDebt = 0
 
@@ -112,10 +124,12 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const renewals = fixed + (fromGoal.get(month) ?? 0)
     const newSales = Math.max(0, needed - renewals - other)
     if (!now) cohort(fromGoal, month, newSales)
-    const newClients = Math.ceil(newSales / Math.max(1, i.ticket))
+    const back = month === i.recover.month ? i.recover : null
+    const recoverPen = back ? Math.min(newSales, back.pen) : 0
+    const newClients = Math.ceil((newSales - recoverPen) / Math.max(1, i.ticket))
     const trials = Math.ceil(newClients / (i.goals.conversion / 100))
 
-    const paceNew = now ? i.received.newSales + i.pace * left : i.pace
+    const paceNew = now ? i.received.newSales + (closing ? 0 : i.pace * left) : i.pace
     const paceIncome = fixed + (fromPace.get(month) ?? 0) + other + paceNew
     if (!now) cohort(fromPace, month, paceNew)
     const paceResult = paceIncome - obligations
@@ -125,7 +139,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     if (now) startDebt = debt
     const r = Math.round
     return {
-      month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
+      month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), recoverPen: r(recoverPen), recoverClients: recoverPen > 0 ? back!.clients : 0, newClients, trials,
       trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: now || k > i.goals.catchUpMonths ? 0 : r(startDebt / i.goals.catchUpMonths),
       paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
     }
