@@ -92,7 +92,7 @@ export type MonthTarget = {
 export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] {
   const [first, last] = [i.months[0], i.months.at(-1)!]
   const base = new Map<string, number>()
-  for (const p of i.plans) roll(base, { ...p, first: p.first === undefined ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, first, last)
+  for (const p of i.plans) roll(base, { ...p, first: p.first === undefined || rate >= 1 ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, first, last)
   // Renovaciones futuras de lo que se venda desde el próximo mes (si se cumple la meta / al ritmo actual)
   const fromGoal = new Map<string, number>(), fromPace = new Map<string, number>()
   const cohort = (into: Map<string, number>, month: string, amount: number) => {
