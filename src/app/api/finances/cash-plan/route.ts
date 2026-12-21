@@ -5,6 +5,7 @@ import { denyUnless } from "@/lib/staff-access-server"
 import { calendarDate, calendarYmd } from "@/lib/calendar"
 import { getRenewalProjection } from "@/lib/finance/renewals"
 import { getRenewalCycles, realRenewalRate } from "@/lib/finance/renewal-cycles"
+import { chance, renewalOdds } from "@/lib/finance/renewal-rules"
 
 // Plan del mes: caja, obligaciones priorizadas (con fecha límite) y ventas extra de un mes ("2026-10").
 
@@ -47,6 +48,9 @@ export async function GET(request: Request) {
   ])
   // Las renovaciones no se cuentan completas: se multiplican por el % que de verdad renueva
   const { rate: renewalRate } = realRenewalRate(cycles.cycles, cycles.today)
+  const odds = renewalOdds(cycles.cycles, cycles.today)
+  // Cada uno con su probabilidad (días vencido o promesa de pago), igual que en Renovaciones del mes
+  const pctOf = new Map(cycles.cycles.filter((c) => c.status === "upcoming" || c.status === "overdue").map((c) => [c.clientId, chance(c, odds, cycles.today)]))
 
   const inPlan = new Set(plan?.items.map((i) => i.expenseId) ?? [])
   return NextResponse.json({
@@ -68,7 +72,7 @@ export async function GET(request: Request) {
     products,
     renewalRate,
     renewals: [
-      ...projection.clients.map((c) => ({ name: c.currency === "USD" ? `${c.name} (US$ ${c.price})` : c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: Math.round(c.pricePen * renewalRate) / 100, fullPrice: c.pricePen, willSkip: c.willSkip })),
+      ...projection.clients.map((c) => ({ name: c.currency === "USD" ? `${c.name} (US$ ${c.price})` : c.name, end: c.membershipEnd ? calendarYmd(c.membershipEnd) : null, price: Math.round(c.pricePen * (pctOf.get(c.id) ?? renewalRate)) / 100, fullPrice: c.pricePen, willSkip: c.willSkip })),
       // Saldos por cobrar de pagos parciales: entran como ingreso en su fecha límite
       ...projection.balances.map((b) => ({ name: b.currency === "USD" ? `${b.name} (US$ ${b.amount})` : b.name, end: b.dueDate, price: b.amountPen, willSkip: false, kind: "balance" as const })),
     ],

@@ -32,16 +32,27 @@ export type RenewalCycle = {
   daysSinceEnd: number
   next: { plan: string; kind: CycleKind; paidOn: string; amount: number; currency: Currency; amountPen: number; change: "same" | "up" | "down" | "switch" } | null
   skipped: boolean
+  skipReason: string | null
+  /** Dijo que renueva después: día en que prometió pagar */
+  promise: string | null
+  /** Último día en que se le escribió por esta renovación */
+  lastContact: string | null
+  /** Cómo se registra en Cobranza (las dos pantallas comparten el seguimiento) */
+  track: { kind: "RENEWAL" | "PT"; key: string }
+  phone: string | null
+  planId: string | null
   standby: boolean
   warning: string | null
 }
 
 /** Estado de un vencimiento (función pura). */
-export function renewalStatus(a: { end: string; nextPaidOn: string | null; today: string; gone: boolean }): { status: RenewalStatus; gapDays: number | null } {
+export function renewalStatus(a: { end: string; nextPaidOn: string | null; today: string; gone: boolean; promise?: string | null }): { status: RenewalStatus; gapDays: number | null } {
   if (a.nextPaidOn) {
     const gap = diffDaysYmd(a.nextPaidOn, a.end)
     return { status: gap <= 0 ? "early" : gap <= GRACE_DAYS ? "on_time" : "late", gapDays: gap }
   }
+  // Dijo que renueva después y todavía no llega ese día: sigue abierto aunque hayan pasado 30 días o esté en stand-by
+  if (a.promise && a.promise >= a.today) return { status: a.end >= a.today ? "upcoming" : "overdue", gapDays: null }
   if (a.end >= a.today) return { status: a.gone ? "lost" : "upcoming", gapDays: null }
   return { status: a.gone || diffDaysYmd(a.today, a.end) > LOST_DAYS ? "lost" : "overdue", gapDays: null }
 }
@@ -86,3 +97,60 @@ export function renewalSummary(list: RenewalCycle[]) {
   }
 }
 export type RenewalSummary = ReturnType<typeof renewalSummary>
+
+export const NO_RENEW_REASONS = ["Precio", "Horario", "Viaje", "Salud o lesión", "Se mudó", "No le gustó", "Eligió otro lugar", "No responde", "Otro"]
+/** De cada 100 que dicen "renuevo después", cuántos se cuentan mientras no haya suficientes promesas para medirlo. */
+export const PROMISE_RATE = 80
+
+/**
+ * Probabilidad de renovar según los días que lleva vencido, medida con lo que ya pasó (vencimientos de hace 30 a 120 días).
+ * Mientras más días pasan sin renovar, menos renuevan: no es lo mismo uno que vence mañana que uno vencido hace dos semanas.
+ */
+export function renewalOdds(cycles: RenewalCycle[], today: string) {
+  const ago = (c: RenewalCycle) => diffDaysYmd(today, c.end)
+  const settled = cycles.filter((c) => ago(c) >= 30 && ago(c) < 120)
+  const lost = settled.filter((c) => c.status === "lost").length
+  const at = (days: number) => {
+    const late = settled.filter((c) => c.gapDays !== null && c.gapDays > days).length
+    return late + lost >= 10 ? Math.round((late / (late + lost)) * 100) : null
+  }
+  const upcoming = at(-9999) ?? 60, week1 = Math.min(upcoming, at(3) ?? 45), week2 = Math.min(week1, at(7) ?? 35), later = Math.min(week2, at(14) ?? 25)
+  return { upcoming, week1, week2, later }
+}
+export type RenewalOdds = ReturnType<typeof renewalOdds>
+export const oddsFor = (o: RenewalOdds, daysSinceEnd: number) => (daysSinceEnd <= 0 ? o.upcoming : daysSinceEnd <= 7 ? o.week1 : daysSinceEnd <= 14 ? o.week2 : o.later)
+
+/** % con el que se cuenta un plan por vencer: lo prometido, o la probabilidad según sus días. 0 si ya se dio por perdido. */
+export function chance(c: RenewalCycle, odds: RenewalOdds, today: string) {
+  if (c.status !== "upcoming" && c.status !== "overdue") return 0
+  return c.promise && c.promise >= today ? PROMISE_RATE : oddsFor(odds, c.daysSinceEnd)
+}
+
+export type MonthGroup = "open" | "later" | "no" | "renewed"
+/** En qué grupo va: ya renovó, dijo que renueva después, no renueva, o falta saber. */
+export const monthGroup = (c: RenewalCycle, today: string): MonthGroup =>
+  RENEWED.includes(c.status) ? "renewed" : c.status === "lost" ? "no" : c.promise && c.promise >= today ? "later" : "open"
+
+/**
+ * Renovaciones de un mes: los planes que vencen en él y, además, los que prometieron pagar en él. En el mes actual también
+ * los vencidos de antes que siguen abiertos. Quien promete pagar otro mes se ve aquí, pero su dinero cuenta en ese otro mes.
+ */
+export function monthRenewals(cycles: RenewalCycle[], odds: RenewalOdds, today: string, month: string) {
+  const current = today.slice(0, 7)
+  const rows = cycles.filter((c) => c.amountPen > 0 || c.next).filter((c) => {
+    if (c.end.startsWith(month)) return true
+    const g = monthGroup(c, today)
+    return (g === "later" && c.promise!.startsWith(month)) || (month === current && g === "open" && c.end < month)
+  }).map((c) => {
+    const group = monthGroup(c, today)
+    const elsewhere = group === "later" && !c.promise!.startsWith(month)
+    const pct = group === "renewed" ? 100 : elsewhere ? 0 : chance(c, odds, today)
+    const amount = group === "renewed" ? c.next!.amountPen : c.amountPen
+    return { ...c, group, elsewhere, pct, value: amount, expected: (amount * pct) / 100 }
+  })
+  const sum = (g: MonthGroup, f: (r: (typeof rows)[number]) => number) => Math.round(rows.filter((r) => r.group === g && !r.elsewhere).reduce((s, r) => s + f(r), 0))
+  const count = (g: MonthGroup) => rows.filter((r) => r.group === g).length
+  const groups = (["renewed", "later", "open", "no"] as const).map((g) => ({ group: g, n: count(g), total: sum(g, (r) => r.value), expected: sum(g, (r) => r.expected) }))
+  return { rows, groups, expected: groups.reduce((s, g) => s + g.expected, 0), best: groups.filter((g) => g.group !== "no").reduce((s, g) => s + g.total, 0) }
+}
+export type MonthRow = ReturnType<typeof monthRenewals>["rows"][number]

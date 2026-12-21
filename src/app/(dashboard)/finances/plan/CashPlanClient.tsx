@@ -236,7 +236,7 @@ export default function CashPlanClient() {
                 </button>
                 <b className="tabular-nums text-emerald-700">{soles(calc.renewalsTotal)}</b>
               </div>
-              <p className="mt-1 text-xs text-gray-600">Se cuenta solo el {data.renewalRate}% de cada renovación, porque eso es lo que de verdad se cobra. Los saldos se cuentan completos.</p>
+              <p className="mt-1 text-xs text-gray-600">Cada renovación se cuenta según qué tan probable es (en promedio renueva el {data.renewalRate}%). Los saldos se cuentan completos.</p>
               {showRenewals && (
                 <ul className="mt-2 space-y-0.5 text-xs">
                   {data.renewals.map((r, k) => (

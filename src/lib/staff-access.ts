@@ -60,7 +60,7 @@ export const STAFF_MODULES = [
   },
   {
     key: "projection", label: "Renovaciones", hint: "Quién renueva, cuánto tarda y cuánto se pierde (con montos)", group: "Finanzas", href: "/finances/renovaciones", byDefault: false, sensitive: true,
-    rules: [under("/finances/renovaciones"), under("/finances/proyeccion"), under("/api/finances/renewal-projection")],
+    rules: [under("/finances/renovaciones"), under("/finances/proyeccion"), under("/api/finances/renewal-projection"), under("/api/finances/renewals")],
   },
   {
     key: "expenses", label: "Gastos", hint: "Gastos mensuales del negocio", group: "Finanzas", href: "/finances/monthly-expenses", byDefault: false, sensitive: true,
