@@ -98,7 +98,7 @@ export function parseLeadInput(body: Record<string, unknown>, partial = false) {
   return { data } as const
 }
 
-type TrialRow = { id: string; firstName: string; lastName: string | null; phone: string | null; email: string | null; goal: string | null; status: string; clientId: string | null; createdByName: string | null }
+type TrialRow = { id: string; firstName: string; lastName: string | null; phone: string | null; email: string | null; goal: string | null; status: string; clientId: string | null; createdByName: string | null; enrolled?: boolean | null; lostReason?: string | null }
 
 /**
  * Mantiene al interesado al día con su clase de prueba: lo enlaza (o lo crea, si la clase se agendó desde la
@@ -125,7 +125,7 @@ async function linkLead(trial: TrialRow, opts: { leadId?: string | null; isNew?:
   // Editar una clase vieja de alguien que ya sigue su proceso con otra clase no lo duplica
   if (!lead && !opts.isNew && phone && (await prisma.lead.count({ where: { phone } }))) return
   const stage = stageFromTrial(lead?.stage ?? "NEW", trial)
-  const closed = { clientId: trial.clientId, ...(stage === "WON" ? { closedAt: lead?.closedAt ?? new Date(), nextContactOn: null } : { closedAt: null, lostReason: null }) }
+  const closed = { clientId: trial.clientId, ...(stage === "WON" ? { closedAt: lead?.closedAt ?? new Date(), nextContactOn: null, lostReason: null } : stage === "LOST" ? { closedAt: lead?.closedAt ?? new Date(), nextContactOn: null, lostReason: trial.lostReason ?? lead?.lostReason ?? null } : { closedAt: null, lostReason: null }) }
   if (lead) {
     await prisma.lead.update({
       where: { id: lead.id },

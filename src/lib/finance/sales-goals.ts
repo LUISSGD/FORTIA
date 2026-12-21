@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { calendarYmd } from "@/lib/calendar"
 import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSetting } from "@/lib/app-settings"
-import { normalizePhone } from "@/lib/phone"
+import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
 import { renewalSummary } from "./renewal-rules"
 import { addMonths, DEFAULT_GOALS, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
@@ -32,19 +32,19 @@ export async function getSalesGoals(): Promise<SalesGoals> {
   try { return parseGoals(s ? JSON.parse(s.value) : null) } catch { return DEFAULT_GOALS }
 }
 
-const tokens = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").split(" ").filter(Boolean)
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
 
 export async function getSalesBoard() {
   const today = todayYmd()
   const month = today.slice(0, 7)
-  const [{ cycles, rate }, goals, incomes, clients, trials, expenses] = await Promise.all([
+  const [{ cycles, rate }, goals, incomes, clients, trials, expenses, bank] = await Promise.all([
     getRenewalCycles(),
     getSalesGoals(),
     prisma.income.findMany({ select: { amount: true, currency: true, category: true, date: true, clientId: true } }),
     prisma.client.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, createdAt: true, partnerOfId: true } }),
-    prisma.trialClass.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, trialDate: true, status: true, trainer: true, clientId: true, lead: { select: { stage: true } } }, orderBy: { trialDate: "asc" } }),
+    prisma.trialClass.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, trialDate: true, status: true, trainer: true, clientId: true, enrolled: true, lostReason: true, lead: { select: { stage: true } } }, orderBy: { trialDate: "asc" } }),
     prisma.monthlyExpense.findMany({ select: { amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true } }),
+    prisma.cashPlan.findUnique({ where: { yearMonth: month }, select: { bankPen: true, bankUsd: true, exchangeRate: true, bankUpdatedAt: true } }),
   ])
   const pen = (n: number, c: string) => (c === "USD" ? n * rate : n)
 
@@ -75,20 +75,14 @@ export async function getSalesBoard() {
     if (e.status !== "PAGADO") o.pending += v
     oblig.set(k, o)
   }
+  const cash = bank?.bankUpdatedAt ? { pen: Math.round(bank.bankPen + bank.bankUsd * bank.exchangeRate), date: calendarYmd(bank.bankUpdatedAt) } : null
   const arrears = [...oblig].filter(([k]) => k < month).reduce((s, [, o]) => s + o.pending, 0)
 
-  // ── Clases de prueba. Se vendió = quedó enlazada a un cliente, o hay una ficha creada en esos días con el mismo nombre o celular
-  const wonTrial = (t: (typeof trials)[number]) => {
-    if (t.clientId || t.lead?.stage === "WON") return true
-    const day = calendarYmd(t.trialDate), name = tokens(`${t.firstName} ${t.lastName ?? ""}`), phone = normalizePhone(t.phone)
-    return clients.some((c) => {
-      const since = diffDaysYmd(firstPaid.get(c.id) ?? calendarYmd(c.createdAt), day)
-      if (since < -3 || since > 45) return false
-      const own = tokens(`${c.firstName} ${c.lastName}`)
-      return (!!phone && phone === normalizePhone(c.phone)) || (name.length > 1 && name.every((x) => own.includes(x))) || (own[0] === name[0] && since <= 7)
-    })
-  }
-  const tr = trials.filter((t) => t.status !== "CANCELLED").map((t) => ({ ymd: calendarYmd(t.trialDate), status: t.status, won: t.status !== "NO_SHOW" && wonTrial(t), name: `${t.firstName} ${t.lastName ?? ""}`.trim(), trainer: t.trainer }))
+  // ── Clases de prueba. Se vendió = marcada "se inscribió", enlazada a un cliente o, si nadie marcó nada, hay una ficha de esos días que coincide
+  const files = clients.map((c) => ({ ...c, since: firstPaid.get(c.id) ?? calendarYmd(c.createdAt) }))
+  const wonTrial = (t: (typeof trials)[number]) =>
+    !!t.clientId || t.enrolled === true || (t.enrolled === null && (t.lead?.stage === "WON" || !!matchTrialClient({ ...t, date: calendarYmd(t.trialDate) }, files)))
+  const tr = trials.filter((t) => t.status !== "CANCELLED").map((t) => ({ enrolled: t.enrolled, reason: t.lostReason, ymd: calendarYmd(t.trialDate), status: t.status, won: t.status !== "NO_SHOW" && wonTrial(t), name: `${t.firstName} ${t.lastName ?? ""}`.trim(), trainer: t.trainer }))
   const trialStats = (list: typeof tr) => {
     const attended = list.filter((t) => t.status === "ATTENDED").length, noShow = list.filter((t) => t.status === "NO_SHOW").length
     const won = list.filter((t) => t.status === "ATTENDED" && t.won).length
@@ -147,11 +141,13 @@ export async function getSalesBoard() {
     projection: {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen, renewals: cur.renewalIncome, other: cur.other },
-      pace: Math.round(pace), ticket: Math.round(ticket), arrears: Math.round(arrears), showUp, goals,
+      pace: Math.round(pace), ticket: Math.round(ticket), arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
     },
-    realRate, settledCount,
+    realRate, settledCount, cash,
     history,
-    trials: { recent, showUp: Math.round(showUp * 100), unmarked: tr.filter((t) => t.status === "SCHEDULED" && t.ymd < today).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse() },
+    trials: { recent, showUp: Math.round(showUp * 100), unmarked: tr.filter((t) => t.status === "SCHEDULED" && t.ymd < today).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
+      undecided: tr.filter((t) => t.status === "ATTENDED" && !t.won && t.enrolled === null).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
+      reasons: Object.entries(tr.filter((t) => t.enrolled === false).reduce<Record<string, number>>((o, t) => ({ ...o, [t.reason ?? "Sin motivo"]: (o[t.reason ?? "Sin motivo"] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]) },
     base: { clients: open.length, monthly: Math.round(monthly), perClient: open.length ? Math.round(monthly / open.length) : 0 },
     /** A quién recuperar: no renovaron en los últimos 4 meses, o ya vencieron y siguen sin pagar */
     lost: cycles

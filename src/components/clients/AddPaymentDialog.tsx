@@ -90,7 +90,7 @@ export default function AddPaymentDialog({ clientId, clientName, plans, currentP
   // Training fields
   const [entrenador, setEntrenador] = useState<Entrenador>("HEAD_COACH")
   const [modalidad, setModalidad] = useState<Modalidad>("ELITE_ATHLETE")
-  const [tarifa, setTarifa] = useState<Tarifa>("REGULAR")
+  const [tarifa, setTarifa] = useState<Tarifa>(() => getAvailableTarifas("HEAD_COACH", "ELITE_ATHLETE")[0])
   const [numPacks, setNumPacks] = useState<NumPacks>(1)
   const [clasesPerPack, setClasesPerPack] = useState<ClasesPerPack>(8)
   const [paymentDate, setPaymentDate] = useState(() => todayLima())

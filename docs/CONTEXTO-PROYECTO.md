@@ -88,6 +88,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   **Solo consulta** lo que hacen los clientes: no registra entrenamientos por ellos (decisión de Luis).
 - **Clases de prueba**: `TrialClass` (interesado, día, hora, entrenador, estado). Admin y entrenador las agendan
   (`/api/trainer/trials`); solo el admin las convierte en cliente (`/api/coaching/trials/[id]/convert`).
+  **¿Se inscribió?** (`TrialClass.enrolled` sí / no / null = todavía no se sabe, y `lostReason`): se marca en el detalle de la clase después de "Asistió".
+  "Sí" enlaza la ficha si ya existe (`matchTrialClient()`), "No" pide el motivo y pasa al interesado a Perdido. De ahí sale la conversión en Objetivos de ventas.
+  También se puede desde Fortia Chats (`PATCH /api/integrations/agenda/trials/[id]` con `enrolled` y `lostReason`).
 - **Interesados** (`/coaching/interesados`, solo ADMIN): embudo `Lead` Nuevo → Contactado → Clase de prueba → Alumno/Perdido.
   Reglas puras en `src/lib/coaching/lead-rules.ts`; `syncLeadFromTrial()` (`leads.ts`) enlaza y mueve de etapa desde las clases
   de prueba (agendarla desde la agenda crea el interesado). Formulario web: `POST /api/public/leads`, única ruta abierta que
@@ -129,6 +132,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   Obligaciones** (hay sueldos), solo totales. Cliente nuevo = mes de su primer pago de plan. Prueba vendida = enlazada a un cliente o ficha creada esos días con
   el mismo nombre/celular. El **Plan del mes** también cuenta las renovaciones a la tasa real (`price` ya multiplicado, `fullPrice` completo).
   Obligaciones de ene-jun 2027 cargadas como proyección (nota "Proyectado: …"): fijas = dic 2026, variables = promedio oct-dic.
+  La deuda proyectada parte de lo que falta pagar hoy menos la caja del Plan del mes (`CashPlan.bankPen/bankUsd`). **Tarifa nueva de Head Coach en pausa**
+  (nunca se usó, 21/12/2026): sus 12 planes están inactivos y `PAUSED` en `training-pricing.ts` la oculta al registrar; el precio normal es "tarifa anterior".
 - En Renovaciones, un paquete Elite cobrado como membresía y creado también como paquete EP cuenta **una sola vez** (se une por fecha ≤14 días).
 - **Cobranza** (`/finances/cobranza`, solo ADMIN): a quién escribir hoy por renovación o saldo, con el WhatsApp ya escrito
   (lo envía Luis, salvo lo que envía el bot de WhatsApp: ver abajo). Reglas puras en `src/lib/finance/collection-rules.ts`: activo vencido = se cobra cada

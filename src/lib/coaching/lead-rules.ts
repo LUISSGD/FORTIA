@@ -11,8 +11,10 @@ export const SOURCE_LABEL: Record<LeadSource, string> = { WEB: "Web", INSTAGRAM:
 export const LOST_REASONS = ["No respondió", "Precio", "Horario", "Distancia", "Eligió otro lugar", "Otro"]
 
 /** Etapa del interesado según el estado de su clase de prueba (los que ya cerraron no retroceden). */
-export function stageFromTrial(current: string, trial: { status: string; clientId: string | null }): LeadStage {
-  if (trial.clientId || current === "WON") return "WON"
+export function stageFromTrial(current: string, trial: { status: string; clientId: string | null; enrolled?: boolean | null }): LeadStage {
+  if (trial.clientId || trial.enrolled) return "WON"
+  if (trial.enrolled === false) return "LOST"
+  if (current === "WON") return "WON"
   if (trial.status === "CANCELLED") return current === "TRIAL" ? "CONTACTED" : (current as LeadStage)
   return "TRIAL"
 }
