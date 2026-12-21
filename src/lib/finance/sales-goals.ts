@@ -4,7 +4,7 @@ import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSetting } from "@/lib/app-settings"
 import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
-import { renewalSummary } from "./renewal-rules"
+import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
 import { addMonths, DEFAULT_GOALS, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
 
 // Datos de "Objetivos de ventas": obligaciones, ingresos nuevos y de renovación, alumnos que no renovaron y clases de prueba.
@@ -124,8 +124,9 @@ export async function getSalesBoard() {
 
   // ── Planes vigentes (el último de cada alumno) y cómo compran los nuevos
   const days = (c: { start: string; end: string }) => Math.max(28, diffDaysYmd(c.end, c.start))
+  const odds = renewalOdds(cycles, today)
   const open = cycles.filter((c) => !c.next && (c.status === "upcoming" || c.status === "overdue") && c.amountPen > 0)
-  const plans: OpenPlan[] = open.map((c) => ({ amount: c.amountPen, end: c.end, days: days(c) }))
+  const plans: OpenPlan[] = open.map((c) => ({ amount: c.amountPen, end: c.promise && c.promise > c.end ? c.promise : c.end, days: days(c), first: chance(c, odds, today) / 100 }))
   const monthly = open.reduce((s, c) => s + (c.amountPen / days(c)) * 30, 0)
   const firstCycles = cycles.filter((c) => c.amountPen > 0 && firstPaid.get(c.clientId) === c.paidOn && c.paidOn >= addDaysYmd(today, -120))
   const mixTotal = firstCycles.reduce((s, c) => s + c.amountPen, 0)
@@ -141,7 +142,7 @@ export async function getSalesBoard() {
     projection: {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen, renewals: cur.renewalIncome, other: cur.other },
-      pace: Math.round(pace), ticket: Math.round(ticket), arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
+      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
     },
     realRate, settledCount, cash,
     history,

@@ -314,6 +314,8 @@ model RenewalProjectionSkip {
   clientId  String
   client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   yearMonth String   // "YYYY-MM"
+  reason    String? // por qué no renueva (NO_RENEW_REASONS)
+  createdByName String?
   createdAt DateTime @default(now())
 
   @@unique([clientId, yearMonth])

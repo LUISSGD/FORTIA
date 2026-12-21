@@ -43,6 +43,8 @@ interface Props {
   clientName: string
   plans: Plan[]
   currentPlanId?: string | null
+  /** Texto del botón */
+  label?: string
 }
 
 type PaymentType = "membership" | "training" | "nutrition"
@@ -61,7 +63,7 @@ const DAYS_OF_WEEK = [
 ]
 const CLASES_LABELS: Record<number, string> = { 4: "4 clases/pack", 8: "8 clases/pack", 12: "12 clases/pack", 16: "16 clases/pack" }
 
-export default function AddPaymentDialog({ clientId, clientName, plans, currentPlanId }: Props) {
+export default function AddPaymentDialog({ clientId, clientName, plans, currentPlanId, label = "Registrar pago" }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -284,7 +286,7 @@ export default function AddPaymentDialog({ clientId, clientName, plans, currentP
     <>
       <Button className="bg-orange-500 hover:bg-orange-600" size="sm" onClick={() => setOpen(true)}>
         <PlusCircle className="h-4 w-4 mr-2" />
-        Registrar pago
+        {label}
       </Button>
       <Dialog open={open} onOpenChange={handleClose}>
         <DialogContent className="max-w-lg w-[95vw]">

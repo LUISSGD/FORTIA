@@ -21,9 +21,10 @@ export async function getRenewalCycles() {
   const clients = await prisma.client.findMany({
     where: { partnerOfId: null },
     select: {
-      id: true, firstName: true, lastName: true, trainer: true, isActive: true,
+      id: true, firstName: true, lastName: true, trainer: true, isActive: true, phone: true, membershipEnd: true, membershipPlanId: true,
+      followUps: { where: { kind: { in: ["RENEWAL", "PT"] } }, select: { kind: true, cycleKey: true, outcome: true, promiseDate: true, at: true } },
       partner: { select: { firstName: true, lastName: true } },
-      renewalSkips: { select: { yearMonth: true } },
+      renewalSkips: { select: { yearMonth: true, reason: true } },
       payments: {
         where: { method: { not: "EXTENSION" } },
         orderBy: { paidAt: "asc" },
@@ -42,7 +43,7 @@ export async function getRenewalCycles() {
   for (const c of clients) {
     const name = c.partner ? `${clean(c)} y ${clean(c.partner)}` : clean(c)
     const pays = c.payments as (Pay & { id: string; periodStart: Date; periodEnd: Date })[]
-    type Raw = Omit<RenewalCycle, "status" | "gapDays" | "daysSinceEnd" | "next" | "skipped" | "standby" | "warning" | "name" | "trainer" | "clientId">
+    type Raw = Omit<RenewalCycle, "status" | "gapDays" | "daysSinceEnd" | "next" | "skipped" | "skipReason" | "promise" | "lastContact" | "track" | "phone" | "planId" | "standby" | "warning" | "name" | "trainer" | "clientId">
     const raw: Raw[] = []
     const epIncomes = new Set(c.trainingPlans.map((t) => t.incomeId).filter(Boolean))
 
@@ -88,16 +89,30 @@ export async function getRenewalCycles() {
     for (const r of raw) if (wrongDate.has(r.id)) r.paidOn = r.start < today ? r.start : today
 
     raw.sort((a, b) => a.paidOn.localeCompare(b.paidOn) || a.start.localeCompare(b.start))
+    // El vencimiento de la ficha manda en la última membresía (extensiones o plan más largo que el período del pago)
+    const lastRaw = raw.at(-1), fileEnd = c.membershipEnd ? calendarYmd(c.membershipEnd) : null
+    if (lastRaw?.kind === "MEMBERSHIP" && c.isActive && fileEnd && fileEnd > lastRaw.end && diffDaysYmd(fileEnd, lastRaw.end) <= 200) lastRaw.end = fileEnd
+    // Misma regla que Cobranza para saber si va por fecha (membresía) o por clases (paquete)
+    const lastPack = [...c.trainingPlans].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+    const lastMembership = [...pays].reverse().find((p) => p.income?.category === "MEMBERSHIP" && !(p.concept ?? "").startsWith("Saldo"))
+    const byClasses = !!lastPack && (!lastMembership || lastPack.createdAt >= lastMembership.paidAt)
     raw.forEach((r, i) => {
       const nx = raw.slice(i + 1).find((x) => x.paidOn > r.paidOn) ?? null
-      const skipped = c.renewalSkips.some((s) => s.yearMonth === r.end.slice(0, 7))
+      const isLast = i === raw.length - 1
+      const track: RenewalCycle["track"] = isLast && byClasses ? { kind: "PT", key: lastPack.id } : { kind: "RENEWAL", key: isLast && fileEnd ? fileEnd : r.end }
+      const follow = c.followUps.filter((f) => f.cycleKey === track.key || f.cycleKey === r.end || (isLast && f.cycleKey === fileEnd))
+      const promised = follow.filter((f) => f.outcome === "PROMISED" && f.promiseDate).sort((a, b) => b.at.getTime() - a.at.getTime())[0]
+      const promise = promised ? calendarYmd(promised.promiseDate!) : null
+      const lastContact = follow.filter((f) => f.outcome === "SENT").map((f) => calendarYmd(f.at)).sort().at(-1) ?? null
+      const skip = c.renewalSkips.find((s) => s.yearMonth === r.end.slice(0, 7) || (isLast && !!fileEnd && fileEnd > r.end && s.yearMonth === fileEnd.slice(0, 7)))
+      const skipped = !!skip || (track.kind === "PT" && follow.some((f) => f.outcome === "DISMISSED"))
       const nextPaidOn = nx && nx.paidOn <= today ? nx.paidOn : null
-      const { status, gapDays } = renewalStatus({ end: r.end, nextPaidOn, today, gone: (!c.isActive || skipped) && !nextPaidOn })
+      const { status, gapDays } = renewalStatus({ end: r.end, nextPaidOn, today, gone: (!c.isActive || skipped) && !nextPaidOn, promise: skipped ? null : promise })
       const warning = wrongDate.has(r.id) ? "Fecha de pago en el futuro: revisar" : gapDays !== null && gapDays < -60 ? "Renovó más de 2 meses antes de vencer: revisar fechas" : null
       cycles.push({
         ...r, clientId: c.id, name, trainer: c.trainer ?? UNASSIGNED_TRAINER.name, status, gapDays, daysSinceEnd: diffDaysYmd(today, r.end),
         next: nx && nextPaidOn ? { plan: nx.plan, kind: nx.kind, paidOn: nx.paidOn, amount: nx.amount, currency: nx.currency, amountPen: nx.amountPen, change: nx.kind !== r.kind ? "switch" : nx.amountPen > r.amountPen * 1.05 ? "up" : nx.amountPen < r.amountPen * 0.95 ? "down" : "same" } : null,
-        skipped, standby: !c.isActive, warning,
+        skipped, skipReason: skip?.reason ?? null, promise: nextPaidOn || skipped ? null : promise, lastContact, track, phone: c.phone, planId: c.membershipPlanId, standby: !c.isActive, warning,
       })
     })
   }

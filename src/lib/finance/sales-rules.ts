@@ -17,7 +17,7 @@ export const DEFAULT_GOALS: SalesGoals = { conversion: 40, retention: 75, margin
 export const GOAL_LIMITS: Record<keyof SalesGoals, [number, number]> = { conversion: [5, 100], retention: [10, 100], margin: [0, 50], catchUpMonths: [1, 24] }
 
 /** Plan por vencer: lo que pagaría al renovar, cuándo y cada cuántos días vuelve a vencer. */
-export type OpenPlan = { amount: number; end: string; days: number }
+export type OpenPlan = { amount: number; end: string; days: number; /** Probabilidad de esta renovación (0 a 1); las siguientes usan la tasa general */ first?: number }
 /** Cómo compran los clientes nuevos: qué parte del dinero es de planes de tantos días. */
 export type PlanMix = { share: number; days: number }[]
 
@@ -33,7 +33,7 @@ const addDays = (ymd: string, n: number) => {
 
 /** Suma a `into` lo que se espera cobrar de un plan que se va renovando con probabilidad `rate` cada vez que vence. */
 function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMonth: string, lastMonth: string) {
-  let end = plan.end, weight = rate
+  let end = plan.end, weight = plan.first ?? rate
   while (end.slice(0, 7) <= lastMonth && weight > 0.01) {
     const m = end.slice(0, 7) < firstMonth ? firstMonth : end.slice(0, 7)
     into.set(m, (into.get(m) ?? 0) + plan.amount * weight)
@@ -56,6 +56,8 @@ export type ProjectionInput = {
   /** Venta nueva de un mes normal (al ritmo actual) */
   pace: number
   ticket: number
+  /** Tasa real de renovación (0 a 1): con ella se midieron las probabilidades de cada plan */
+  realRate: number
   arrears: number
   /** Todo lo que falta pagar hoy (atrasado + este mes) y lo que hay en la cuenta (null = sin dato) */
   owedNow: number
@@ -90,7 +92,7 @@ export type MonthTarget = {
 export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] {
   const [first, last] = [i.months[0], i.months.at(-1)!]
   const base = new Map<string, number>()
-  for (const p of i.plans) roll(base, p, rate, first, last)
+  for (const p of i.plans) roll(base, { ...p, first: p.first === undefined ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, first, last)
   // Renovaciones futuras de lo que se venda desde el próximo mes (si se cumple la meta / al ritmo actual)
   const fromGoal = new Map<string, number>(), fromPace = new Map<string, number>()
   const cohort = (into: Map<string, number>, month: string, amount: number) => {

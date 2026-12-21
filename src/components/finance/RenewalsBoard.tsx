@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { trainerStyle } from "@/lib/trainers"
 import { renewalSummary, type RenewalCycle, type RenewalStatus } from "@/lib/finance/renewal-rules"
@@ -36,13 +35,12 @@ const ORDER: Record<RenewalStatus, number> = { overdue: 0, upcoming: 1, late: 2,
 function detail(c: RenewalCycle) {
   if (c.status === "upcoming") return c.daysSinceEnd === 0 ? "Vence hoy" : `Vence en ${days(-c.daysSinceEnd)}`
   if (c.status === "overdue") return `Venció hace ${days(c.daysSinceEnd)}`
-  if (c.status === "lost") return c.skipped ? "Marcado: no renueva" : c.standby ? "En stand-by" : `Venció hace ${days(c.daysSinceEnd)}`
+  if (c.status === "lost") return c.skipped ? `No renueva${c.skipReason ? `: ${c.skipReason.toLowerCase()}` : ""}` : c.standby ? "En stand-by" : `Venció hace ${days(c.daysSinceEnd)}`
   const g = c.gapDays!
   return g < 0 ? `Pagó ${days(-g)} antes de vencer` : g === 0 ? "Pagó el día que vencía" : `Pagó ${days(g)} después de vencer`
 }
 
-export default function RenewalsBoard({ cycles: initial, today, rate, trainers }: { cycles: RenewalCycle[]; today: string; rate: number; trainers: string[] }) {
-  const [cycles, setCycles] = useState(initial)
+export default function RenewalsBoard({ cycles, today, rate, trainers }: { cycles: RenewalCycle[]; today: string; rate: number; trainers: string[] }) {
   const months = useMemo(() => [...new Set(cycles.map((c) => c.end.slice(0, 7)))].sort().reverse(), [cycles])
   const [month, setMonth] = useState<string>(months.includes(today.slice(0, 7)) ? today.slice(0, 7) : "all")
   const [kind, setKind] = useState<"all" | "MEMBERSHIP" | "PT">("all")
@@ -65,24 +63,14 @@ export default function RenewalsBoard({ cycles: initial, today, rate, trainers }
   const maxBucket = Math.max(1, ...s.buckets.map((b) => b.n))
   const hasUsd = inMonth.some((c) => c.currency === "USD")
 
-  async function toggleSkip(c: RenewalCycle) {
-    const skip = !c.skipped
-    if (skip && !confirm(`¿${c.name} no va a renovar? Sale de lo pendiente y de la Proyección.`)) return
-    const res = await fetch("/api/finances/renewal-projection", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: c.clientId, yearMonth: c.end.slice(0, 7), skip }) })
-    if (!res.ok) return toast.error("No se pudo guardar")
-    setCycles((prev) => prev.map((x) => (x.id === c.id ? { ...x, skipped: skip, status: skip ? "lost" : x.end >= today ? "upcoming" : x.daysSinceEnd > 30 || x.standby ? "lost" : "overdue" } : x)))
-    toast.success(skip ? "Marcado: no renueva" : "Vuelve a pendientes")
-  }
-
   const card = "rounded-xl border border-gray-200 bg-white p-3"
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">Renovaciones</h1>
+          <h1 className="text-xl font-bold text-gray-900">Análisis de renovaciones</h1>
           <p className="text-sm text-gray-500">Cada plan que vence: si renovó, cuánto tardó y cuánto dinero está en juego. Membresías y personalizados juntos.</p>
         </div>
-        <Link href="/finances/cobranza" className="shrink-0 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Cobrar pendientes →</Link>
       </div>
 
       {/* Filtros */}
@@ -208,16 +196,13 @@ export default function RenewalsBoard({ cycles: initial, today, rate, trainers }
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", st.cls)}>{st.label}</span>
                   <span className="text-sm font-bold tabular-nums text-gray-900">{money(c.amount, c.currency)}</span>
-                  {(c.status === "upcoming" || c.status === "overdue" || (c.status === "lost" && c.skipped)) && (
-                    <button type="button" onClick={() => toggleSkip(c)} className="text-[11px] text-gray-500 underline">{c.skipped ? "Sí va a renovar" : "No renueva"}</button>
-                  )}
                 </div>
               </li>
             )
           })}
         </ul>
       )}
-      <p className="text-xs text-gray-400">Para escribirles con el mensaje listo usa <Link href="/finances/cobranza" className="underline">Cobranza</Link>. Los saldos de pagos parciales están en Cobranza.</p>
+      <p className="text-xs text-gray-400">Para anotar qué respondió cada uno usa <Link href="/finances/renovaciones" className="underline">Del mes</Link>. Los saldos de pagos parciales están en Cobranza.</p>
     </div>
   )
 }

@@ -125,6 +125,12 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   mediana de días, días sin plan, tramos de demora, sube/baja de plan). Montos en su moneda; totales en soles con `monthRate()`. Filtros: mes de
   vencimiento, tipo, entrenador, estado y búsqueda; tabla mes a mes. Avisa fechas dudosas (pago en el futuro, renovó >2 meses antes).
   `getRenewalProjection()` sigue existiendo para el Plan del mes.
+- **Renovaciones del mes** (pestaña principal de `/finances/renovaciones`, `RenewalsMonth.tsx`; el historial quedó en `?ver=analisis`): cada plan que vence va en un grupo
+  (`monthGroup()`): falta su respuesta, renueva después (fecha), no renueva (motivo, `NO_RENEW_REASONS`) o ya renovó. **Solo un pago registrado cuenta como renovado.**
+  Proyección en `monthRenewals()`: renovó = completo; renueva después = 80 % (`PROMISE_RATE`, supuesto) en el mes prometido; sin respuesta = `renewalOdds()`, medida
+  según los días vencido; no renueva = 0. Ventas (`OpenPlan.first`) y el Plan del mes usan las mismas probabilidades. Se guarda con `POST /api/finances/renewals` en los
+  mismos registros de Cobranza (`FollowUp` PROMISED/SENT/DISMISSED y `RenewalProjectionSkip.reason`), enlazados por `RenewalCycle.track`. Una promesa vigente
+  mantiene abierto el plan aunque pasen 30 días o esté en stand-by. En la última membresía manda `Client.membershipEnd` si es posterior (extensiones).
 - **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones
   a la tasa **real** (`realRenewalRate()`: vencimientos de hace 30 a 120 días) − otros ingresos; de ahí alumnos nuevos (ticket promedio) y clases de prueba
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
