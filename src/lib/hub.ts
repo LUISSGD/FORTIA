@@ -59,6 +59,7 @@ const DEFS: Def[] = [
 
   // ── Dinero
   { section: "dinero", key: "finanzas", emoji: "💵", title: "Finanzas", hint: "Ingresos, egresos y resumen del mes", admin: "/finances", staff: { module: "finances", href: "/finances" } },
+  { section: "dinero", key: "ventas", emoji: "🚀", title: "Objetivos de ventas", hint: "Cuánto vender este mes y cómo vamos", admin: "/ventas", staff: { module: "sales", href: "/ventas" } },
   { section: "dinero", key: "renovaciones", emoji: "🔄", title: "Renovaciones", hint: "Quién renueva y cuánto tarda", admin: "/finances/renovaciones", staff: { module: "projection", href: "/finances/renovaciones" } },
   { section: "dinero", key: "movimientos", emoji: "🧾", title: "Ingresos y egresos", hint: "Historial completo de movimientos", staff: { module: "movements", href: "/finances/income" } },
   { section: "dinero", key: "plan", emoji: "🗓️", title: "Plan del mes", hint: "Caja, prioridades de pago y ventas", admin: "/finances/plan", staff: { module: "plan", href: "/finances/plan" } },

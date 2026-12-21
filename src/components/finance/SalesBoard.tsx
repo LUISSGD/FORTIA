@@ -1,0 +1,280 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+import { Btn, Field, Input, Modal, api } from "@/components/coaching/kit"
+import { trainerStyle } from "@/lib/trainers"
+import { projectTargets, type SalesGoals } from "@/lib/finance/sales-rules"
+import type { SalesBoardData } from "@/lib/finance/sales-goals"
+
+// Objetivos de ventas: la meta del mes en soles, alumnos y clases de prueba, y por qué existe (lo que hay que pagar y quién no renovó).
+
+const MONTHS = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Setiembre", "Octubre", "Noviembre", "Diciembre"]
+const name = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1]
+const S = (n: number) => `${n < 0 ? "−" : ""}S/ ${Math.abs(Math.round(n)).toLocaleString("es-PE")}`
+const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
+const card = "rounded-xl border border-gray-200 bg-white p-3 md:p-4"
+
+function Progress({ label, done, goal, money }: { label: string; done: number; goal: number; money?: boolean }) {
+  const f = money ? S : (n: number) => String(n)
+  const pct = goal > 0 ? Math.min(100, (done / goal) * 100) : 100
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="text-gray-600">{label}</span>
+        <span className="tabular-nums"><b className="text-gray-900">{f(done)}</b> <span className="text-gray-500">de {f(goal)}</span></span>
+      </div>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-gray-100"><div className={cn("h-full rounded-full", pct >= 100 ? "bg-emerald-600" : pct >= 60 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${pct}%` }} /></div>
+      <p className="mt-0.5 text-xs text-gray-500">{done >= goal ? "Meta cumplida" : `Faltan ${f(goal - done)}`}</p>
+    </div>
+  )
+}
+
+export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: SalesBoardData; isAdmin: boolean; canOpenClients: boolean }) {
+  const { goals, history, realRate, base, trials, projection: p } = data
+  const [month, setMonth] = useState(data.month)
+  const [withGoal, setWithGoal] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const real = useMemo(() => projectTargets(p, realRate / 100), [p, realRate])
+  const better = useMemo(() => projectTargets(p, goals.retention / 100), [p, goals.retention])
+  const rows = withGoal ? better : real
+  const t = rows.find((r) => r.month === month)!
+  const tReal = real.find((r) => r.month === month)!, tBetter = better.find((r) => r.month === month)!
+  const now = month === data.month
+  const cur = history.at(-1)!
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
+  const daysLeft = now ? lastDay - Number(data.today.slice(8, 10)) + 1 : lastDay
+  const weeks = Math.max(1, daysLeft / 7)
+  const bookLeft = Math.max(0, t.trialsToBook - (now ? cur.trials.booked : 0))
+  const closed = history.filter((h) => !h.current)
+  const lostN = closed.slice(-3).reduce((s, h) => s + h.lost, 0), lostPen = closed.slice(-3).reduce((s, h) => s + h.lostPen, 0)
+  const newPen = closed.slice(-3).reduce((s, h) => s + h.newPen, 0), newN = closed.slice(-3).reduce((s, h) => s + h.newClients, 0)
+  const breakEven = Math.ceil(Math.max(0, t.needed - p.otherAvg) / Math.max(1, base.perClient))
+  const end = real.at(-1)!
+  const conv = trials.recent
+
+  const message = [
+    `*FORTIA · META DE ${name(month).toUpperCase()}*`, "",
+    `Hay que pagar: ${S(t.obligations)}`,
+    `Va a entrar por renovaciones y otros: ${S(t.renewals + t.other)}`,
+    `*Falta vender a alumnos nuevos: ${S(t.newSales)}*`, "",
+    ...(now ? [`Vendido hasta hoy: ${S(cur.newPen)} (${cur.newClients} alumnos nuevos)`, ""] : []),
+    "*Qué tenemos que lograr:*",
+    `- ${t.newClients} alumnos nuevos`,
+    `- ${t.trials} clases de prueba dadas (agendar ${t.trialsToBook}, porque algunos faltan)`,
+    `- Vender ${goals.conversion} de cada 100 clases de prueba`,
+    `- Que renueven ${goals.retention} de cada 100 alumnos (hoy: ${realRate})`, "",
+    `En los últimos 3 meses no renovaron ${lostN} alumnos: ${S(lostPen)}.`,
+    ...(!withGoal && tReal.newClients > tBetter.newClients ? [`Si llegamos a ${goals.retention}% de renovación, bastan ${tBetter.newClients} alumnos nuevos en vez de ${tReal.newClients}.`] : []),
+  ].join("\n")
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Objetivos de ventas</h1>
+          <p className="text-sm text-gray-500">Cuánto hay que vender cada mes para pagar todo sin generar deuda.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <a href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Enviar meta por WhatsApp</a>
+          {isAdmin && <Btn size="sm" variant="outline" onClick={() => setEditing(true)}>Cambiar metas</Btn>}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Mes">
+        {rows.map((r) => (
+          <button key={r.month} type="button" role="tab" aria-selected={r.month === month} onClick={() => setMonth(r.month)} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", r.month === month ? "bg-gray-900 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200")}>{r.month === data.month ? `${name(r.month)} (este mes)` : name(r.month)}</button>
+        ))}
+      </div>
+
+      {/* La meta */}
+      <section className="rounded-xl border border-gray-900 bg-white p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: vender a alumnos nuevos</p>
+            <p className="text-3xl font-bold tabular-nums text-gray-900">{S(t.newSales)}</p>
+          </div>
+          <div className="flex rounded-lg bg-gray-100 p-1 text-xs" role="group" aria-label="Con qué renovación se calcula">
+            {[false, true].map((g) => (
+              <button key={String(g)} type="button" aria-pressed={withGoal === g} onClick={() => setWithGoal(g)} className={cn("rounded-md px-2 py-1.5", withGoal === g ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-600")}>{g ? `Si renueva ${goals.retention}%` : `Si renueva ${realRate}% (como hoy)`}</button>
+            ))}
+          </div>
+        </div>
+        <dl className="mt-3 divide-y divide-gray-100 text-sm">
+          {[
+            [`Hay que pagar en ${name(month).toLowerCase()}`, S(t.obligations)],
+            [`Colchón de ${goals.margin}% (impuestos de lo vendido e imprevistos)`, `+ ${S(t.needed - t.obligations)}`],
+            [now ? "Renovaciones: ya cobradas y por cobrar" : "Renovaciones que de verdad se esperan", `− ${S(t.renewals)}`],
+            ["Pases de día, productos y nutrición", `− ${S(t.other)}`],
+          ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">{k}</dt><dd className="shrink-0 tabular-nums text-gray-900">{v}</dd></div>)}
+          <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>Falta vender</dt><dd className="tabular-nums">{S(t.newSales)}</dd></div>
+        </dl>
+
+        {now ? (
+          <div className="mt-3 grid gap-4 md:grid-cols-3">
+            <Progress label="Venta nueva" done={cur.newPen} goal={t.newSales} money />
+            <Progress label="Alumnos nuevos" done={cur.newClients} goal={t.newClients} />
+            <Progress label="Clases de prueba dadas" done={cur.trials.attended} goal={t.trials} />
+          </div>
+        ) : (
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {[[t.newClients, "alumnos nuevos"], [t.trials, "clases de prueba dadas"], [t.trialsToBook, "por agendar (algunos faltan)"]].map(([n, l]) => (
+              <div key={l} className="rounded-lg bg-gray-50 p-2"><p className="text-2xl font-bold tabular-nums text-gray-900">{n}</p><p className="text-xs leading-tight text-gray-600">{l}</p></div>
+            ))}
+          </div>
+        )}
+        <p className="mt-3 text-sm text-gray-700">
+          {now && daysLeft <= 14 && bookLeft / weeks > 25 ? <>Quedan {daysLeft} días: todo lo que se venda cuenta, pero esta meta ya no se alcanza solo con clases de prueba. Cobren los <b>{cur.pending} vencimientos pendientes ({S(cur.pendingPen)})</b> y agenden desde hoy las pruebas de {name(rows[1].month).toLowerCase()}: hacen falta <b>{Math.ceil(rows[1].trialsToBook / 4.3)} por semana</b>.</> : bookLeft > 0 ? <>Hay que agendar <b>{Math.ceil(bookLeft / weeks)} clases de prueba por semana</b>{now ? ` en los ${daysLeft} días que quedan` : ""}. Cada alumno nuevo paga en promedio {S(p.ticket)} al entrar.</> : "Ya están agendadas las clases de prueba necesarias."}
+        </p>
+        {t.catchUp > 0 && <p className="mt-1 text-sm text-gray-700">Para pagar además lo atrasado ({S(p.arrears)}) en {goals.catchUpMonths} meses, hay que sumar <b>{S(t.catchUp)}</b> al mes.</p>}
+      </section>
+
+      {/* Los tres objetivos */}
+      <section className="grid gap-2 md:grid-cols-3">
+        {[
+          { title: "Retención: que renueven", real: `${realRate}%`, goal: `${goals.retention}%`, ok: realRate >= goals.retention, note: tReal.newClients > tBetter.newClients ? `Llegar a la meta equivale a ${tReal.newClients - tBetter.newClients} alumnos nuevos menos por conseguir en ${name(month).toLowerCase()}.` : "Es lo que más baja la meta de venta." },
+          { title: "Conversión de clases de prueba", real: conv.conversion === null ? "Sin datos" : `${conv.conversion}%`, goal: `${goals.conversion}%`, ok: (conv.conversion ?? 0) >= goals.conversion, note: `${conv.won} vendidas de ${conv.attended} dadas en 90 días.${conv.attended < 20 ? " Todavía son pocas para confiar en el dato." : ""}` },
+          { title: "Alumnos que pagan", real: String(base.clients), goal: String(breakEven), ok: base.clients >= breakEven, note: `Con ${breakEven} alumnos pagando ${S(base.perClient)} al mes en promedio, FORTIA se sostiene.` },
+        ].map((k) => (
+          <div key={k.title} className={card}>
+            <p className="text-sm font-semibold text-gray-700">{k.title}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums"><span className={k.ok ? "text-emerald-700" : "text-red-700"}>{k.real}</span> <span className="text-sm font-normal text-gray-500">meta {k.goal}</span></p>
+            <p className="mt-1 text-xs text-gray-600">{k.note}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Los que se van y los que entran */}
+      <section className={card}>
+        <h2 className="font-bold text-gray-900">¿Los alumnos nuevos reemplazan a los que no renuevan?</h2>
+        <p className="mt-1 text-sm text-gray-700">En los últimos 3 meses completos no renovaron <b>{lostN} alumnos ({S(lostPen)})</b> y entraron <b>{newN} nuevos ({S(newPen)})</b>. {newPen >= lostPen ? "En dinero apenas se compensa: lo que se vende solo tapa lo que se pierde, no alcanza para crecer." : `No se compensa: quedan ${S(lostPen - newPen)} sin reemplazar.`}</p>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Vencían</th><th>Renovaron</th><th>No renovaron</th><th>Se perdió</th><th>Nuevos</th><th>Entró de nuevos</th><th>Diferencia</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {history.map((h) => (
+                <tr key={h.month} className="text-right tabular-nums [&>td]:py-1.5">
+                  <td className="text-left">{name(h.month)}{h.current && <span className="text-xs text-gray-500"> (va)</span>}</td>
+                  <td>{h.due}</td><td>{h.renewed}{h.rate !== null && <span className="text-xs text-gray-500"> {h.rate}%</span>}</td>
+                  <td className="font-semibold text-red-700">{h.lost}{h.pending > 0 && <span className="text-xs font-normal text-amber-700"> +{h.pending}?</span>}</td>
+                  <td>{S(h.lostPen)}</td><td className="font-semibold text-emerald-700">{h.newClients}</td><td>{S(h.newPen)}</td>
+                  <td className={cn("font-semibold", h.newPen >= h.lostPen ? "text-emerald-700" : "text-red-700")}>{S(h.newPen - h.lostPen)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-1 text-xs text-gray-500">Se cuenta en el mes en que vencía el plan. “+N?” = todavía puede renovar. “No renovó” = pasaron 30 días, está en stand-by o se marcó así.</p>
+      </section>
+
+      {/* Efecto en la caja */}
+      <section className={card}>
+        <h2 className="font-bold text-gray-900">Qué le hace esto a la caja</h2>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Se esperaba de renovaciones</th><th>De eso se cobró</th><th>Entró en total</th><th>Había que pagar</th><th>Resultado</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {history.map((h) => (
+                <tr key={h.month} className="text-right tabular-nums [&>td]:py-1.5">
+                  <td className="text-left">{name(h.month)}{h.current && <span className="text-xs text-gray-500"> (va)</span>}</td>
+                  <td>{S(h.duePen)}</td><td>{S(h.renewedPen)}</td><td>{S(h.income)}</td><td>{h.obligations === null ? "Sin cargar" : S(h.obligations)}</td>
+                  <td className={cn("font-semibold", h.result === null ? "text-gray-500" : h.result >= 0 ? "text-emerald-700" : "text-red-700")}>{h.result === null ? "—" : S(h.result)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-sm text-gray-700">Hoy hay <b>{S(p.arrears)}</b> de meses pasados sin pagar. Si se sigue vendiendo {S(p.pace)} al mes a alumnos nuevos y renueva el {realRate}%, en {name(end.month).toLowerCase()} la deuda sería de <b className="text-red-700">{S(end.paceDebt)}</b>.</p>
+      </section>
+
+      {/* Metas hasta junio */}
+      <section className={card}>
+        <h2 className="font-bold text-gray-900">Metas mes a mes</h2>
+        <p className="text-xs text-gray-500">Renovando el {withGoal ? goals.retention : realRate}% y cumpliendo la meta de cada mes. Si un mes no se cumple, el siguiente sube solo.</p>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[620px] text-sm">
+            <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Meta de venta nueva</th><th>Alumnos nuevos</th><th>Pruebas dadas</th><th>Deuda si no cambia nada</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {rows.map((r) => (
+                <tr key={r.month} className={cn("text-right tabular-nums [&>td]:py-1.5", r.month === month && "bg-gray-50")}>
+                  <td className="text-left">{name(r.month)}</td><td>{S(r.obligations)}</td><td>{S(r.renewals)}</td><td className="font-bold">{S(r.newSales)}</td><td>{r.newClients}</td><td>{r.trials}</td>
+                  <td className="text-red-700">{S(real.find((x) => x.month === r.month)!.paceDebt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        <section className={card}>
+          <h2 className="font-bold text-gray-900">A quién recuperar · {data.lost.length}</h2>
+          <p className="text-xs text-gray-500">No renovaron o vencieron sin pagar en los últimos 4 meses: {S(data.lost.reduce((s, c) => s + c.amount, 0))}. Ya conocen el gimnasio: es más fácil que conseguir uno nuevo.</p>
+          <ul className="mt-2 max-h-96 divide-y divide-gray-100 overflow-y-auto">
+            {data.lost.map((c, i) => (
+              <li key={i} className="flex items-start justify-between gap-2 py-2 text-sm">
+                <div className="min-w-0">
+                  {canOpenClients ? <Link href={isAdmin ? `/coaching/clients/${c.clientId}?tab=membership` : `/clients/${c.clientId}`} className="font-medium text-gray-900 underline decoration-gray-300 underline-offset-2">{c.name}</Link> : <span className="font-medium">{c.name}</span>}
+                  <p className="text-xs text-gray-600"><span className={trainerStyle(c.trainer).text}>{c.trainer}</span> · {c.overdue ? <b className="text-red-700">venció el {dm(c.end)}, sin pagar</b> : `venció el ${dm(c.end)}`}</p>
+                </div>
+                <span className="shrink-0 tabular-nums">{S(c.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className={card}>
+          <h2 className="font-bold text-gray-900">Clases de prueba (90 días)</h2>
+          <dl className="mt-2 divide-y divide-gray-100 text-sm">
+            {[["Agendadas", conv.booked], ["Asistieron", conv.attended], ["No asistieron", conv.noShow], ["Se vendieron", conv.won], ["Por venir", conv.upcoming]].map(([k, v]) => <div key={k} className="flex justify-between py-1.5"><dt className="text-gray-600">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
+          </dl>
+          <p className="mt-2 text-xs text-gray-600">De cada 100 agendadas asisten {trials.showUp}. Por eso hay que agendar más de las que se quieren dar.</p>
+          {trials.unmarked.length > 0 && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><b>{trials.unmarked.length} sin marcar.</b> Marca en la agenda si asistieron, o la conversión sale mal: {trials.unmarked.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}.</div>}
+        </section>
+      </div>
+
+      <details className={cn(card, "text-sm text-gray-700")}>
+        <summary className="cursor-pointer font-semibold">Cómo se calcula</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>Lo que hay que pagar sale de Obligaciones. Los meses que vienen son una proyección.</li>
+          <li>Las renovaciones no se cuentan completas: se usa el {realRate}% que de verdad renovó ({data.settledCount} vencimientos de hace 1 a 4 meses).</li>
+          <li>Un alumno es nuevo el mes en que paga un plan por primera vez.</li>
+          <li>Cada alumno nuevo paga {S(p.ticket)} al entrar: promedio de los últimos 4 meses. Vender planes trimestrales sube ese número y baja los alumnos que hacen falta.</li>
+          <li>La venta normal de otros ingresos es {S(p.otherAvg)} al mes.</li>
+        </ul>
+      </details>
+      {editing && <GoalsModal goals={goals} onClose={() => setEditing(false)} />}
+    </div>
+  )
+}
+
+function GoalsModal({ goals, onClose }: { goals: SalesGoals; onClose: () => void }) {
+  const router = useRouter()
+  const [v, setV] = useState(goals)
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    setBusy(true)
+    try {
+      await api("/api/finances/sales-goals", "POST", v)
+      toast.success("Metas guardadas")
+      router.refresh()
+      onClose()
+    } catch (e) { toast.error((e as Error).message) } finally { setBusy(false) }
+  }
+  const fields: [keyof SalesGoals, string, string][] = [
+    ["retention", "Meta de renovación (%)", "De cada 100 alumnos que vencen, cuántos deben renovar."],
+    ["conversion", "Meta de conversión de clases de prueba (%)", "Se usa para calcular cuántas clases de prueba hacen falta."],
+    ["margin", "Colchón sobre las obligaciones (%)", "Cubre el IGV de lo que se venda, comisiones e imprevistos."],
+    ["catchUpMonths", "Meses para pagar lo atrasado", ""],
+  ]
+  return (
+    <Modal open onClose={onClose} title="Metas del equipo de ventas">
+      <div className="space-y-3">
+        {fields.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}><Input type="number" inputMode="numeric" value={v[k]} onChange={(e) => setV((s) => ({ ...s, [k]: Number(e.target.value) }))} /></Field>)}
+        <div className="flex justify-end gap-2"><Btn variant="outline" onClick={onClose}>Cancelar</Btn><Btn disabled={busy} onClick={save}>Guardar</Btn></div>
+      </div>
+    </Modal>
+  )
+}

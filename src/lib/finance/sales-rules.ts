@@ -1,0 +1,125 @@
+// Objetivos de ventas (funciones puras, sin base de datos): cuánto hay que vender cada mes para cubrir las obligaciones.
+//
+// Idea: lo que hay que pagar − lo que de verdad va a entrar (renovaciones a la tasa REAL, no al 100 %, + otros ingresos)
+// = lo que falta vender a clientes nuevos. De ahí salen los alumnos nuevos y las clases de prueba que hacen falta.
+
+export type SalesGoals = {
+  /** % de clases de prueba asistidas que se venden (meta del equipo) */
+  conversion: number
+  /** % de alumnos que renuevan (meta del equipo) */
+  retention: number
+  /** Colchón sobre las obligaciones: IGV de lo que se venda de más, comisiones e imprevistos (%) */
+  margin: number
+  /** En cuántos meses se quiere pagar lo atrasado */
+  catchUpMonths: number
+}
+export const DEFAULT_GOALS: SalesGoals = { conversion: 40, retention: 75, margin: 10, catchUpMonths: 6 }
+export const GOAL_LIMITS: Record<keyof SalesGoals, [number, number]> = { conversion: [5, 100], retention: [10, 100], margin: [0, 50], catchUpMonths: [1, 24] }
+
+/** Plan por vencer: lo que pagaría al renovar, cuándo y cada cuántos días vuelve a vencer. */
+export type OpenPlan = { amount: number; end: string; days: number }
+/** Cómo compran los clientes nuevos: qué parte del dinero es de planes de tantos días. */
+export type PlanMix = { share: number; days: number }[]
+
+export const addMonths = (ym: string, n: number) => {
+  const [y, m] = ym.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7)
+}
+const addDays = (ymd: string, n: number) => {
+  const d = new Date(`${ymd}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Suma a `into` lo que se espera cobrar de un plan que se va renovando con probabilidad `rate` cada vez que vence. */
+function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMonth: string, lastMonth: string) {
+  let end = plan.end, weight = rate
+  while (end.slice(0, 7) <= lastMonth && weight > 0.01) {
+    const m = end.slice(0, 7) < firstMonth ? firstMonth : end.slice(0, 7)
+    into.set(m, (into.get(m) ?? 0) + plan.amount * weight)
+    end = addDays(end, Math.max(28, plan.days))
+    weight *= rate
+  }
+}
+
+export type ProjectionInput = {
+  today: string
+  /** Del mes actual hacia adelante */
+  months: string[]
+  obligations: Record<string, number>
+  plans: OpenPlan[]
+  mix: PlanMix
+  /** Otros ingresos de un mes normal (pases de día, productos, nutrición) */
+  otherAvg: number
+  /** Lo que ya entró este mes */
+  received: { newSales: number; renewals: number; other: number }
+  /** Venta nueva de un mes normal (al ritmo actual) */
+  pace: number
+  ticket: number
+  arrears: number
+  /** Asistencia a las clases de prueba agendadas (0 a 1) */
+  showUp: number
+  goals: SalesGoals
+}
+
+export type MonthTarget = {
+  month: string
+  obligations: number
+  /** Obligaciones + colchón */
+  needed: number
+  renewals: number
+  other: number
+  /** Meta de venta nueva del mes para no generar deuda */
+  newSales: number
+  newClients: number
+  /** Clases de prueba asistidas y agendadas (contando a los que faltan) */
+  trials: number
+  trialsToBook: number
+  /** Extra al mes para ponerse al día con lo atrasado */
+  catchUp: number
+  /** Si las ventas siguen como hasta ahora */
+  paceIncome: number
+  paceResult: number
+  paceDebt: number
+}
+
+/** `rate`: % de renovación con el que se proyecta (0 a 1). */
+export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] {
+  const [first, last] = [i.months[0], i.months.at(-1)!]
+  const base = new Map<string, number>()
+  for (const p of i.plans) roll(base, p, rate, first, last)
+  // Renovaciones futuras de lo que se venda desde el próximo mes (si se cumple la meta / al ritmo actual)
+  const fromGoal = new Map<string, number>(), fromPace = new Map<string, number>()
+  const cohort = (into: Map<string, number>, month: string, amount: number) => {
+    for (const x of i.mix) roll(into, { amount: amount * x.share, end: addDays(`${month}-15`, x.days), days: x.days }, rate, first, last)
+  }
+  const [y, m] = first.split("-").map(Number)
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const left = (daysInMonth - Number(i.today.slice(8, 10))) / daysInMonth
+  let debt = i.arrears
+
+  return i.months.map((month, k) => {
+    const now = k === 0
+    const obligations = i.obligations[month] ?? 0
+    const needed = obligations * (1 + i.goals.margin / 100)
+    const fixed = (base.get(month) ?? 0) + (now ? i.received.renewals : 0)
+    const other = now ? i.received.other + i.otherAvg * left : i.otherAvg
+    const renewals = fixed + (fromGoal.get(month) ?? 0)
+    const newSales = Math.max(0, needed - renewals - other)
+    if (!now) cohort(fromGoal, month, newSales)
+    const newClients = Math.ceil(newSales / Math.max(1, i.ticket))
+    const trials = Math.ceil(newClients / (i.goals.conversion / 100))
+
+    const paceNew = now ? i.received.newSales + i.pace * left : i.pace
+    const paceIncome = fixed + (fromPace.get(month) ?? 0) + other + paceNew
+    if (!now) cohort(fromPace, month, paceNew)
+    const paceResult = paceIncome - obligations
+    debt = Math.max(0, debt - paceResult)
+    const r = Math.round
+    return {
+      month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
+      trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: now || k > i.goals.catchUpMonths ? 0 : r(i.arrears / i.goals.catchUpMonths),
+      paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
+    }
+  })
+}
