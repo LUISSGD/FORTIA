@@ -920,10 +920,11 @@ model FollowUp {
   clientId      String
   client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
   kind          String // RENEWAL | BALANCE
-  step          String // PRE | DUE | LATE | REACTIVATE | PROMISE
+  step          String // PRE | DUE | LATE | REACTIVATE | PROMISE; conversación antes de vencer: MID (mitad del plan) | TEN (10 días antes)
   cycleKey      String // fecha de vencimiento de la membresía o id del pago con saldo
-  outcome       String // SENT | PROMISED | DISMISSED
+  outcome       String // SENT | PROMISED | DISMISSED; en MID: GOOD | ISSUE; en TEN: TALKED
   promiseDate   DateTime? // día de calendario en que prometió pagar
+  note          String? // lo que dijo el alumno (step MID)
   createdByName String?
   at            DateTime  @default(now())
 

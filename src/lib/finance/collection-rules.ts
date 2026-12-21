@@ -81,6 +81,8 @@ export function nextAction(args: { natural: Exclude<Step, "PROMISE"> | null; rec
 
 /** Mensajes de fábrica. Se pueden editar en Cobranza; {monto} solo sale si Luis lo agrega al texto. */
 export const TEMPLATES: { key: string; label: string; text: string }[] = [
+  { key: "RENEWAL_MID", label: "A mitad del plan: ¿cómo le va?", text: "¡Hola {nombre}! Ya vas a la mitad de tu plan en FORTIA. Del 1 al 10, ¿cómo te sientes con tu entrenamiento? Si hay algo que mejorar, cuéntame y lo vemos." },
+  { key: "RENEWAL_TEN", label: "10 días antes: ¿continúa?", text: "¡Hola {nombre}! Tu plan en FORTIA vence el {fecha}. Quiero ir preparando lo que sigue en tu entrenamiento. ¿Continúas con nosotros?" },
   { key: "RENEWAL_PRE", label: "Membresía: antes de vencer", text: "¡Hola {nombre}! 👋 Te recuerdo que tu plan en FORTIA ({plan}) vence el {fecha}. ¿Te ayudo a renovarlo para que sigas sin parar? 💪" },
   { key: "RENEWAL_DUE", label: "Membresía: vence hoy", text: "¡Hola {nombre}! Hoy vence tu plan en FORTIA ({plan}). ¿Lo renovamos hoy para que mantengas tu ritmo? 💪" },
   { key: "RENEWAL_LATE", label: "Membresía: ya venció", text: "¡Hola {nombre}! Tu plan en FORTIA venció el {fecha}. ¿Todo bien? Si quieres te ayudo a renovarlo hoy mismo 🙌" },

@@ -5,6 +5,7 @@ import { getClassesBetween, type MonthClass } from "./trainer-month"
 import { getLeads } from "./leads"
 import { getClientsOverview } from "./stats"
 import { getCollections } from "@/lib/finance/collections"
+import { getRenewalTalks } from "@/lib/finance/renewal-talks"
 import { programEndLabel } from "./program-dates"
 import { notifyAdmin } from "./notify"
 
@@ -21,7 +22,7 @@ export type Digest = Awaited<ReturnType<typeof buildDigest>>
 
 export async function buildDigest() {
   const today = todayYmd()
-  const [collections, classes, leadData, overview, obligations] = await Promise.all([
+  const [collections, classes, leadData, overview, obligations, talks] = await Promise.all([
     getCollections(),
     getClassesBetween(addCalendarDays(today, -RISK_NO_SHOW_DAYS), today),
     getLeads(),
@@ -31,6 +32,7 @@ export async function buildDigest() {
       include: { expense: { select: { concept: true, month: true, year: true, amount: true, currency: true } } },
       orderBy: [{ payBy: "asc" }, { priority: "asc" }],
     }),
+    getRenewalTalks(),
   ])
 
   const toCollect = collections.items.filter((i) => i.step !== "REACTIVATE")
@@ -38,6 +40,7 @@ export async function buildDigest() {
   const active = overview.filter((c) => c.status === "ACTIVE")
   return {
     today,
+    talks,
     collect: {
       count: toCollect.length,
       // Soles y dólares por separado (no se mezclan)
@@ -98,11 +101,12 @@ export function findAtRisk(
 }
 
 /** Texto de la notificación: solo cantidades, porque se ve en la pantalla bloqueada. */
-export function digestText(d: { collect: { count: number; promises: number }; classes: { today: unknown[]; unmarked: unknown[] }; leads: unknown[]; risk: unknown[]; obligations: unknown[] }): string {
+export function digestText(d: { talks: unknown[]; collect: { count: number; promises: number }; classes: { today: unknown[]; unmarked: unknown[] }; leads: unknown[]; risk: unknown[]; obligations: unknown[] }): string {
   const n = (count: number, one: string, many: string) => (count ? `${count} ${count === 1 ? one : many}` : null)
   const parts = [
     n(d.collect.count, "por cobrar", "por cobrar"),
     n(d.collect.promises, "promesa de pago", "promesas de pago"),
+    n(d.talks.length, "alumno con quien hablar de su plan", "alumnos con quienes hablar de su plan"),
     n(d.classes.today.length, "clase", "clases"),
     n(d.classes.unmarked.length, "clase sin marcar", "clases sin marcar"),
     n(d.leads.length, "interesado por atender", "interesados por atender"),

@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import { formatYmdLong } from "@/lib/coaching/dates"
 import { trainerStyle } from "@/lib/trainers"
 import PushToggle from "@/components/coaching/PushToggle"
+import RenewalTalks from "@/components/finance/RenewalTalks"
 import type { Digest } from "@/lib/coaching/digest"
 
 // Pantalla "Hoy" del administrador: todo lo que hay que atender, con enlace a donde se resuelve.
@@ -62,6 +63,8 @@ export default function TodayDigest({ d }: { d: Digest }) {
             </li>
           ))}
         </Block>
+
+        <RenewalTalks talks={d.talks} today={d.today} />
 
         <Block title="⚠️ Clases sin marcar (7 días)" count={d.classes.unmarked.length} href="/coaching/agenda/clases" cta="Marcarlas" tone="bg-amber-100 text-amber-800" empty="Todas las clases están marcadas.">
           {d.classes.unmarked.slice(0, 6).map((c) => <li key={`${c.kind}-${c.id}`} className={row}><span className={left}>{c.client}</span><span className={right}>{dm(c.date)} · {c.trainer}</span></li>)}

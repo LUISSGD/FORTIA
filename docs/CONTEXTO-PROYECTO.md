@@ -131,6 +131,10 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   según los días vencido; no renueva = 0. Ventas (`OpenPlan.first`) y el Plan del mes usan las mismas probabilidades. Se guarda con `POST /api/finances/renewals` en los
   mismos registros de Cobranza (`FollowUp` PROMISED/SENT/DISMISSED y `RenewalProjectionSkip.reason`), enlazados por `RenewalCycle.track`. Una promesa vigente
   mantiene abierto el plan aunque pasen 30 días o esté en stand-by. En la última membresía manda `Client.membershipEnd` si es posterior (extensiones).
+- **Hablar antes de que venzan** (bloque de Hoy, `RenewalTalks.tsx`; reglas en `renewalTalks()`, datos en `getRenewalTalks()`): a mitad del plan (planes de 20 días o más) se pregunta
+  cómo le va: contento, o algo por corregir con nota, que sigue saliendo hasta marcarlo resuelto. Con 10 días o menos, si continúa: sí (fecha), lo está pensando (vuelve a
+  los 3 días, igual que si ya se le escribió) o no (motivo). Se guarda en `FollowUp` con `step` MID (GOOD/ISSUE, `note`) y TEN (TALKED), que Cobranza y el bot no toman en cuenta.
+  Mensajes `RENEWAL_MID` y `RENEWAL_TEN`, editables en Cobranza. También cuenta en la notificación de la mañana.
 - **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones
   a la tasa **real** (`realRenewalRate()`: vencimientos de hace 30 a 120 días) − otros ingresos; de ahí alumnos nuevos (ticket promedio) y clases de prueba
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).

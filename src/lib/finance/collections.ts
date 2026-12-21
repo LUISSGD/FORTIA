@@ -142,7 +142,7 @@ export async function getCollections() {
 
   const [noPhone, recent] = await Promise.all([
     prisma.client.findMany({ where: { isActive: true, partnerOfId: null }, select: { id: true, firstName: true, lastName: true, phone: true }, orderBy: { firstName: "asc" } }),
-    prisma.followUp.findMany({ where: { at: { gte: new Date(Date.now() - 3 * 86_400_000) } }, orderBy: { at: "desc" }, take: 30, include: { client: { select: { firstName: true, lastName: true } } } }),
+    prisma.followUp.findMany({ where: { step: { notIn: ["MID", "TEN"] }, at: { gte: new Date(Date.now() - 3 * 86_400_000) } }, orderBy: { at: "desc" }, take: 30, include: { client: { select: { firstName: true, lastName: true } } } }),
   ])
 
   return {

@@ -22,7 +22,7 @@ export async function getRenewalCycles() {
     where: { partnerOfId: null },
     select: {
       id: true, firstName: true, lastName: true, trainer: true, isActive: true, phone: true, membershipEnd: true, membershipPlanId: true,
-      followUps: { where: { kind: { in: ["RENEWAL", "PT"] } }, select: { kind: true, cycleKey: true, outcome: true, promiseDate: true, at: true } },
+      followUps: { where: { kind: { in: ["RENEWAL", "PT"] } }, select: { kind: true, step: true, cycleKey: true, outcome: true, promiseDate: true, at: true, note: true } },
       partner: { select: { firstName: true, lastName: true } },
       renewalSkips: { select: { yearMonth: true, reason: true } },
       payments: {
@@ -43,7 +43,7 @@ export async function getRenewalCycles() {
   for (const c of clients) {
     const name = c.partner ? `${clean(c)} y ${clean(c.partner)}` : clean(c)
     const pays = c.payments as (Pay & { id: string; periodStart: Date; periodEnd: Date })[]
-    type Raw = Omit<RenewalCycle, "status" | "gapDays" | "daysSinceEnd" | "next" | "skipped" | "skipReason" | "promise" | "lastContact" | "track" | "phone" | "planId" | "standby" | "warning" | "name" | "trainer" | "clientId">
+    type Raw = Omit<RenewalCycle, "status" | "gapDays" | "daysSinceEnd" | "next" | "skipped" | "skipReason" | "promise" | "lastContact" | "track" | "mid" | "thinkingOn" | "phone" | "planId" | "standby" | "warning" | "name" | "trainer" | "clientId">
     const raw: Raw[] = []
     const epIncomes = new Set(c.trainingPlans.map((t) => t.incomeId).filter(Boolean))
 
@@ -104,6 +104,7 @@ export async function getRenewalCycles() {
       const promised = follow.filter((f) => f.outcome === "PROMISED" && f.promiseDate).sort((a, b) => b.at.getTime() - a.at.getTime())[0]
       const promise = promised ? calendarYmd(promised.promiseDate!) : null
       const lastContact = follow.filter((f) => f.outcome === "SENT").map((f) => calendarYmd(f.at)).sort().at(-1) ?? null
+      const mid = follow.find((f) => f.step === "MID"), ten = follow.find((f) => f.step === "TEN")
       const skip = c.renewalSkips.find((s) => s.yearMonth === r.end.slice(0, 7) || (isLast && !!fileEnd && fileEnd > r.end && s.yearMonth === fileEnd.slice(0, 7)))
       const skipped = !!skip || (track.kind === "PT" && follow.some((f) => f.outcome === "DISMISSED"))
       const nextPaidOn = nx && nx.paidOn <= today ? nx.paidOn : null
@@ -112,7 +113,7 @@ export async function getRenewalCycles() {
       cycles.push({
         ...r, clientId: c.id, name, trainer: c.trainer ?? UNASSIGNED_TRAINER.name, status, gapDays, daysSinceEnd: diffDaysYmd(today, r.end),
         next: nx && nextPaidOn ? { plan: nx.plan, kind: nx.kind, paidOn: nx.paidOn, amount: nx.amount, currency: nx.currency, amountPen: nx.amountPen, change: nx.kind !== r.kind ? "switch" : nx.amountPen > r.amountPen * 1.05 ? "up" : nx.amountPen < r.amountPen * 0.95 ? "down" : "same" } : null,
-        skipped, skipReason: skip?.reason ?? null, promise: nextPaidOn || skipped ? null : promise, lastContact, track, phone: c.phone, planId: c.membershipPlanId, standby: !c.isActive, warning,
+        skipped, skipReason: skip?.reason ?? null, promise: nextPaidOn || skipped ? null : promise, lastContact, track, mid: mid ? { ok: mid.outcome === "GOOD", note: mid.note } : null, thinkingOn: ten ? calendarYmd(ten.at) : null, phone: c.phone, planId: c.membershipPlanId, standby: !c.isActive, warning,
       })
     })
   }

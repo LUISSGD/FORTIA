@@ -13,7 +13,7 @@ const bad = (error: string) => NextResponse.json({ error }, { status: 400 })
 /**
  * Qué respondió el alumno sobre su renovación (Renovaciones del mes). Se guarda en los mismos registros que usa Cobranza
  * (`FollowUp` y `RenewalProjectionSkip`), así las dos pantallas dicen lo mismo.
- * Body: { clientId, kind: RENEWAL|PT, key, end, action: "later" (date) | "no" (reason) | "sent" (step) | "reset" }
+ * Body: { clientId, kind: RENEWAL|PT, key, end, action: "later" (date) | "no" (reason) | "sent" (step) | "talk" (step MID con ok y note, o TEN) | "reset" }
  */
 export async function POST(req: Request) {
   const session = await auth()
@@ -27,8 +27,8 @@ export async function POST(req: Request) {
   // El mes del vencimiento, y el de la ficha si es distinto (Cobranza usa ese)
   const months = [...new Set([end.slice(0, 7), ...(YMD.test(key) ? [key.slice(0, 7)] : [])])]
   const cycle = { clientId, cycleKey: { in: [key, end] }, kind: { in: ["RENEWAL", "PT"] } }
-  const mark = (step: string, outcome: string, promise: string | null) => {
-    const data = { outcome, promiseDate: promise ? calendarDate(promise) : null, createdByName, at: new Date() }
+  const mark = (step: string, outcome: string, promise: string | null, note: string | null = null) => {
+    const data = { note, outcome, promiseDate: promise ? calendarDate(promise) : null, createdByName, at: new Date() }
     return prisma.followUp.upsert({ where: { clientId_kind_step_cycleKey: { clientId, kind, step, cycleKey: key } }, create: { clientId, kind, step, cycleKey: key, ...data }, update: data })
   }
   // Una respuesta nueva reemplaza a la anterior (los mensajes enviados se conservan)
@@ -57,6 +57,14 @@ export async function POST(req: Request) {
     case "sent": {
       if (!STEPS.includes(str(b.step))) return bad("Paso no válido")
       await mark(str(b.step), "SENT", null)
+      return NextResponse.json({ ok: true })
+    }
+    case "talk": {
+      if (b.step === "TEN") { await mark("TEN", "TALKED", null); return NextResponse.json({ ok: true }) }
+      if (b.step !== "MID" || typeof b.ok !== "boolean") return bad("Paso no válido")
+      const note = str(b.note).trim().slice(0, 200) || null
+      if (!b.ok && !note) return bad("Escribe qué hay que corregir")
+      await mark("MID", b.ok ? "GOOD" : "ISSUE", null, note)
       return NextResponse.json({ ok: true })
     }
     case "reset":
