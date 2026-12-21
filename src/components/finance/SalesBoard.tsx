@@ -36,11 +36,13 @@ function Progress({ label, done, goal, money }: { label: string; done: number; g
 export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: SalesBoardData; isAdmin: boolean; canOpenClients: boolean }) {
   const { goals, history, realRate, base, trials, projection: p } = data
   const [month, setMonth] = useState(data.month)
-  const [withGoal, setWithGoal] = useState(false)
+  const [scenario, setScenario] = useState<"real" | "goal" | "all">("real")
   const [editing, setEditing] = useState(false)
   const real = useMemo(() => projectTargets(p, realRate / 100), [p, realRate])
   const better = useMemo(() => projectTargets(p, goals.retention / 100), [p, goals.retention])
-  const rows = withGoal ? better : real
+  // Tope: si renovaran todos. Sirve para comparar, no para planear
+  const everyone = useMemo(() => projectTargets(p, 1), [p])
+  const rows = { real, goal: better, all: everyone }[scenario]
   const t = rows.find((r) => r.month === month)!
   const tReal = real.find((r) => r.month === month)!, tBetter = better.find((r) => r.month === month)!
   const now = month === data.month
@@ -56,19 +58,21 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
   const end = real.at(-1)!
   const conv = trials.recent
 
+  // Al equipo no se le manda la meta con el 100 %: sería una meta demasiado baja
+  const m = scenario === "all" ? tBetter : t
   const message = [
     `*FORTIA · META DE ${name(month).toUpperCase()}*`, "",
-    `Hay que pagar: ${S(t.obligations)}`,
-    `Va a entrar por renovaciones y otros: ${S(t.renewals + t.other)}`,
-    `*Falta vender a alumnos nuevos: ${S(t.newSales)}*`, "",
+    `Hay que pagar: ${S(m.obligations)}`,
+    `Va a entrar por renovaciones y otros: ${S(m.renewals + m.other)}`,
+    `*Falta vender a alumnos nuevos: ${S(m.newSales)}*`, "",
     ...(now ? [`Vendido hasta hoy: ${S(cur.newPen)} (${cur.newClients} alumnos nuevos)`, ""] : []),
     "*Qué tenemos que lograr:*",
-    `- ${t.newClients} alumnos nuevos`,
-    `- ${t.trials} clases de prueba dadas (agendar ${t.trialsToBook}, porque algunos faltan)`,
+    `- ${m.newClients} alumnos nuevos`,
+    `- ${m.trials} clases de prueba dadas (agendar ${m.trialsToBook}, porque algunos faltan)`,
     `- Vender ${goals.conversion} de cada 100 clases de prueba`,
     `- Que renueven ${goals.retention} de cada 100 alumnos (hoy: ${realRate})`, "",
     `En los últimos 3 meses no renovaron ${lostN} alumnos: ${S(lostPen)}.`,
-    ...(!withGoal && tReal.newClients > tBetter.newClients ? [`Si llegamos a ${goals.retention}% de renovación, bastan ${tBetter.newClients} alumnos nuevos en vez de ${tReal.newClients}.`] : []),
+    ...(scenario === "real" && tReal.newClients > tBetter.newClients ? [`Si llegamos a ${goals.retention}% de renovación, bastan ${tBetter.newClients} alumnos nuevos en vez de ${tReal.newClients}.`] : []),
   ].join("\n")
 
   return (
@@ -97,17 +101,18 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
             <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: vender a alumnos nuevos</p>
             <p className="text-3xl font-bold tabular-nums text-gray-900">{S(t.newSales)}</p>
           </div>
-          <div className="flex rounded-lg bg-gray-100 p-1 text-xs" role="group" aria-label="Con qué renovación se calcula">
-            {[false, true].map((g) => (
-              <button key={String(g)} type="button" aria-pressed={withGoal === g} onClick={() => setWithGoal(g)} className={cn("rounded-md px-2 py-1.5", withGoal === g ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-600")}>{g ? `Si renueva ${goals.retention}%` : `Si renueva ${realRate}% (como hoy)`}</button>
+          <div className="flex flex-wrap rounded-lg bg-gray-100 p-1 text-xs" role="group" aria-label="Con qué renovación se calcula">
+            {([["real", `Si renueva ${realRate}% (como hoy)`], ["goal", `Si renueva ${goals.retention}% (meta)`], ["all", "Si renuevan todos"]] as const).map(([g, label]) => (
+              <button key={g} type="button" aria-pressed={scenario === g} onClick={() => setScenario(g)} className={cn("rounded-md px-2 py-1.5", scenario === g ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-600")}>{label}</button>
             ))}
           </div>
         </div>
+        {scenario === "all" && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Es el máximo posible, para comparar: hoy renuevan {realRate} de cada 100. {t.newSales > 0 ? <>Aunque renovaran todos, habría que vender <b>{S(t.newSales)}</b> a alumnos nuevos{now && cur.newPen > 0 ? ` (ya van ${S(cur.newPen)})` : ""}.</> : "Con todos renovando, alcanzaría para pagar el mes sin vender a alumnos nuevos."}</p>}
         <dl className="mt-3 divide-y divide-gray-100 text-sm">
           {[
             [`Hay que pagar en ${name(month).toLowerCase()}`, S(t.obligations)],
             [`Colchón de ${goals.margin}% (impuestos de lo vendido e imprevistos)`, `+ ${S(t.needed - t.obligations)}`],
-            [now ? "Renovaciones: ya cobradas y por cobrar" : "Renovaciones que de verdad se esperan", `− ${S(t.renewals)}`],
+            [now ? "Renovaciones: ya cobradas y por cobrar" : scenario === "real" ? "Renovaciones que de verdad se esperan" : scenario === "goal" ? `Renovaciones si se llega al ${goals.retention}%` : "Renovaciones si renuevan todos", `− ${S(t.renewals)}`],
             ["Pases de día, productos y nutrición", `− ${S(t.other)}`],
           ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 py-1.5"><dt className="text-gray-600">{k}</dt><dd className="shrink-0 tabular-nums text-gray-900">{v}</dd></div>)}
           <div className="flex justify-between gap-3 py-1.5 font-bold"><dt>Falta vender</dt><dd className="tabular-nums">{S(t.newSales)}</dd></div>
@@ -193,7 +198,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
       {/* Metas hasta junio */}
       <section className={card}>
         <h2 className="font-bold text-gray-900">Metas mes a mes</h2>
-        <p className="text-xs text-gray-500">Renovando el {withGoal ? goals.retention : realRate}% y cumpliendo la meta de cada mes. Si un mes no se cumple, el siguiente sube solo.</p>
+        <p className="text-xs text-gray-500">Renovando el {{ real: realRate, goal: goals.retention, all: 100 }[scenario]}% y cumpliendo la meta de cada mes. Si un mes no se cumple, el siguiente sube solo.</p>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[620px] text-sm">
             <thead><tr className="text-right text-xs text-gray-500 [&>th]:py-1 [&>th]:font-medium"><th className="text-left">Mes</th><th>Hay que pagar</th><th>Renovaciones</th><th>Meta de venta nueva</th><th>Alumnos nuevos</th><th>Pruebas dadas</th><th>Deuda si no cambia nada</th></tr></thead>
