@@ -3,7 +3,8 @@ import { calendarYmd } from "@/lib/calendar"
 import { addDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSamePerson } from "@/lib/app-settings"
 import { getRenewalCycles } from "./renewal-cycles"
-import { chance, renewalOdds, type RenewalCycle } from "./renewal-rules"
+import { chance, monthRenewals, renewalOdds, type RenewalCycle } from "./renewal-rules"
+import { getRenewalProjection } from "./renewals"
 import { getSalesBoard } from "./sales-goals"
 import { addMonths } from "./sales-rules"
 
@@ -23,10 +24,13 @@ export type PanelPerson = { clientId: string; name: string; plan: string; date: 
 
 export async function getBusinessPanel() {
   const today = todayYmd(), month = today.slice(0, 7)
-  const [board, { cycles, rate }, current, incomes, expenses] = await Promise.all([
+  const next = addMonths(month, 1)
+  const [board, { cycles, rate }, current, balancesNow, balancesNext, incomes, expenses] = await Promise.all([
     getSalesBoard(),
     getRenewalCycles(),
     getSamePerson(),
+    getRenewalProjection(month).then((p) => p.balances),
+    getRenewalProjection(next).then((p) => p.balances),
     prisma.income.findMany({
       where: { clientId: { not: null }, category: { in: ["MEMBERSHIP", "PERSONAL_TRAINING"] }, amount: { gt: 0 } },
       select: { clientId: true, amount: true, currency: true, date: true, client: { select: { firstName: true, lastName: true } } },
@@ -90,6 +94,22 @@ export async function getBusinessPanel() {
   // De los que entraron en los meses ya cerrados, cuántos siguen
   const cohort = people.filter((p) => p.month < month).flatMap((p) => p.joined)
 
+  // ── Cómo va el mes: lo que hay que pagar, lo que entró y lo que falta cobrar (este mes y el siguiente)
+  const cur = board.history.at(-1)!
+  const status = [month, next].map((m) => {
+    const { rows } = monthRenewals(cycles, odds, today, m)
+    const pick = (f: (r: (typeof rows)[number]) => boolean) => rows.filter(f).map((r) => ({ clientId: r.clientId, name: r.name, amount: r.value, date: r.group === "later" ? r.promise! : r.group === "renewed" ? r.next!.paidOn : r.end, promised: r.group === "later", late: r.group === "open" && r.end < today, expected: r.expected })).sort((a, b) => a.date.localeCompare(b.date))
+    const paid = pick((r) => r.group === "renewed")
+    const income = m === month ? { renewals: cur.renewalIncome, newSales: cur.newPen, other: cur.other } : { renewals: 0, newSales: 0, other: 0 }
+    return {
+      month: m, goal: Math.round(board.projection.obligations[m] ?? 0), income,
+      paid, toCollect: pick((r) => !r.elsewhere && (r.group === "open" || r.group === "later")), moved: pick((r) => r.elsewhere), lost: pick((r) => r.group === "no"),
+      /** Cobrado este mes por planes que vencieron otro mes y saldos */
+      otherRenewals: Math.max(0, Math.round(income.renewals - paid.filter((p) => p.date.startsWith(m)).reduce((s, p) => s + p.amount, 0))),
+      balances: (m === month ? balancesNow : balancesNext).map((b) => ({ clientId: b.clientId, name: b.name, amount: b.amountPen, date: b.dueDate })),
+    }
+  })
+
   // ── Pagos: qué se debe hoy (por concepto) y en qué se va un mes normal
   const rows = expenses.map((e) => ({ ...e, ym: `${e.year}-${String(e.month).padStart(2, "0")}`, pen: e.currency === "USD" ? e.amount * (e.exchangeRate ?? rate) : e.amount })).filter((e) => e.pen > 1)
   const owed = new Map<string, { concept: string; months: string[]; pen: number }>()
@@ -103,7 +123,7 @@ export async function getBusinessPanel() {
   for (const e of rows.filter((e) => e.ym === board.focus)) costs.set(groupOf(e.concept), (costs.get(groupOf(e.concept)) ?? 0) + e.pen)
 
   return {
-    today, month, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
+    today, month, status, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
     history: board.history, base: board.base, arrearsByMonth: board.arrearsByMonth, trials: board.trials.recent, trialsFrom: addDaysYmd(today, -90),
     people, stay: { joined: cohort.length, still: cohort.filter((p) => p.now !== "gone").length },
     owed: [...owed.values()].map((o) => ({ ...o, pen: Math.round(o.pen) })).sort((a, b) => b.pen - a.pen),

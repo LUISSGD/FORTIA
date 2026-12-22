@@ -135,7 +135,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   cómo le va: contento, o algo por corregir con nota, que sigue saliendo hasta marcarlo resuelto. Con 10 días o menos, si continúa: sí (fecha), lo está pensando (vuelve a
   los 3 días, igual que si ya se le escribió) o no (motivo). Se guarda en `FollowUp` con `step` MID (GOOD/ISSUE, `note`) y TEN (TALKED), que Cobranza y el bot no toman en cuenta.
   Mensajes `RENEWAL_MID` y `RENEWAL_TEN`, editables en Cobranza. También cuenta en la notificación de la mañana.
-- **Panel del negocio** (`/finances/panel`, solo ADMIN: muestra el detalle de las obligaciones; `getBusinessPanel()` en `src/lib/finance/business-panel.ts`): resumen para Luis con los mismos
+- **Panel del negocio** (`/finances/panel`, solo ADMIN: muestra el detalle de las obligaciones; `getBusinessPanel()` en `src/lib/finance/business-panel.ts`): resumen para Luis. Arriba, **Cómo va el mes** (`MonthStatus.tsx`, este mes y el siguiente): objetivo = pagos del mes (sin lo atrasado), lo que entró, renovaciones que
+  debían entrar = ya renovaron + faltan + pagan otro mes + no renuevan (`monthRenewals()`), saldos y lo que falta vender aunque se cobre todo. El resto usa los mismos
   cálculos de Objetivos de ventas (`projectTargets()`) y Renovaciones. Venta extra del mes según renovación y meses para pagar la deuda, simulador (renovación, alumnos nuevos, recorte de gastos),
   quién entró (primer pago de plan) y quién se fue (último plan perdido y ninguno abierto; una vez por persona, fichas repetidas se unen por nombre o, si el nombre es distinto, con `AppSetting` `same_person` = `{ficha antigua: ficha actual}`, `getSamePerson()`, que también usa Objetivos de ventas), ingresos contra pagos, qué se debe y en qué se gasta (`GROUPS`, por nombre del concepto).
 - **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones

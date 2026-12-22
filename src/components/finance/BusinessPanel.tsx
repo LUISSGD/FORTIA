@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { projectTargets } from "@/lib/finance/sales-rules"
+import MonthStatus from "./MonthStatus"
 import type { BusinessPanelData, PanelPerson } from "@/lib/finance/business-panel"
 
 // Panel del negocio: una pregunta por bloque, de lo más urgente a lo más detallado.
@@ -164,6 +165,8 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         <h1 className="text-2xl font-bold text-gray-900">Panel del negocio</h1>
         <p className="text-sm text-gray-600">Datos al {dm(data.today)}. Los dólares están pasados a soles.</p>
       </header>
+
+      <MonthStatus data={data} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile bad label="Falta para pagar todo hoy" value={S(gap)} hint={`Debes ${S(P.owedNow)} y hay ${P.cash === null ? "sin dato" : S(P.cash)} en la cuenta${data.cash ? ` (al ${dm(data.cash.date)})` : ""}`} />
