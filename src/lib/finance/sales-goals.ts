@@ -115,7 +115,7 @@ export async function getSalesBoard() {
       month: m, current: m === month,
       due: s.count, duePen: s.expectedPen, renewed: s.renewed, renewedPen: s.renewedPen, lost: s.lost, lostPen: s.lostPen, pending: s.pending, pendingPen: s.pendingPen, rate: s.rate,
       newClients: newClients(m), newPen: Math.round(i.newSales), backClients: back.length, backPen: Math.round(Math.min(i.renewals, back.reduce((s, c) => s + c.next!.amountPen, 0))), renewalIncome: Math.round(i.renewals), other: Math.round(i.other), income: Math.round(total),
-      obligations: complete ? Math.round(o.total) : null, result: complete ? Math.round(total - o.total) : null,
+      obligations: complete ? Math.round(o.total) : null, result: complete ? Math.round(total) - Math.round(o.total) : null,
       trials: trialStats(tr.filter((t) => t.ymd.startsWith(m))),
     }
   })

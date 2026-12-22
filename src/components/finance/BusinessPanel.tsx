@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { projectTargets } from "@/lib/finance/sales-rules"
+import BoardSummary, { type Decision, type Signal } from "./BoardSummary"
 import MonthStatus from "./MonthStatus"
 import type { BusinessPanelData, PanelPerson } from "@/lib/finance/business-panel"
 
@@ -20,9 +21,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const COLOR = { a: "#257de0", b: "#f47230", c: "#00b894", d: "#f2a600" }
 
-function Block({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Block({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4 md:p-5">
+    <section id={id} className="scroll-mt-20 rounded-xl border border-gray-200 bg-white p-4 md:p-5">
       <h2 className="text-lg font-bold text-gray-900">{title}</h2>
       {hint && <p className="mt-0.5 text-sm text-gray-600">{hint}</p>}
       <div className="mt-4">{children}</div>
@@ -139,6 +140,10 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
     return { r, label: r === 100 ? "Si renuevan todos" : r === real ? "Como hasta ahora" : "Meta del equipo", min: f.newSales, all: f.newSales + f.catchUp, clients: f.totalClients, june: t.at(-1)!.paceDebt }
   })
 
+  /** Alumnos nuevos por mes, siempre los mismos, para no deber nada en el último mes proyectado */
+  const evenFor = (r: number) => { for (let n = 0; n <= 80; n++) if (run(r, { clients: n }).at(-1)!.paceDebt === 0) return n; return null }
+  const even = useMemo(() => evenFor(rate), [rate, data]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Simulador
   const mine = run(sim.rate, sim)
   const simDebt = mine.at(-1)!.paceDebt
@@ -159,6 +164,26 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
   const top = data.owed[0]
   const T = data.trials
 
+  // ── Resumen para el directorio
+  const juneSame = same.at(-1)!.paceDebt, juneGoal = run(goals.retention).at(-1)!.paceDebt
+  const goalClients = useMemo(() => evenFor(goals.retention), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const st = data.status[0]
+  const pending = [...st.toCollect, ...st.balances], pendingPen = sum(pending.map((p) => p.amount))
+  const big = [...pending].sort((a, b) => b.amount - a.amount).slice(0, 3)
+  const signals: Signal[] = [
+    { label: "Deuda por cubrir hoy", value: S(gap), level: gap <= 0 ? "ok" : gap > monthCost ? "bad" : "warn", hint: `${S(P.owedNow)} por pagar menos ${S(P.cash ?? 0)} en la cuenta${data.cash ? ` (al ${dm(data.cash.date)})` : ""}` },
+    { label: "Renovación", value: `${real} %`, level: real >= goals.retention ? "ok" : real >= goals.retention - 10 ? "warn" : "bad", hint: `De cada 100 planes que vencen, renuevan ${real}. Meta: ${goals.retention}` },
+    { label: "Alumnos con plan", value: String(data.base.clients), level: data.base.clients >= breakEven ? "ok" : data.base.clients >= breakEven * 0.8 ? "warn" : "bad", hint: `Con ${breakEven} pagando cada mes se cubren los gastos` },
+    { label: "Alumnos nuevos al mes", value: String(normal), level: goalClients !== null && normal >= goalClients ? "ok" : goalClients !== null && normal >= goalClients * 0.8 ? "warn" : "bad", hint: goalClients === null ? "Con la renovación actual no alcanza" : `Promedio de 3 meses. Hacen falta ${goalClients} para no deber nada en ${low(lastMonth)}` },
+  ]
+  const decisions: Decision[] = [
+    ...(pendingPen > 0 ? [{ title: `Cobrar lo pendiente de ${low(month)}`, amount: S(pendingPen), why: `${plural(st.toCollect.length, "renovación", "renovaciones")} y ${plural(st.balances.length, "saldo", "saldos")}. Lo más alto: ${big.map((p) => `${p.name} (${S(p.amount)})`).join(", ")}.`, ask: "quién llama a cada uno y para qué día.", href: "#mes" }] : []),
+    ...(top ? [{ title: `Acordar cómo pagar ${top.concept}`, amount: S(top.pen), why: `Es el ${Math.round((top.pen / P.owedNow) * 100)} % de todo lo que se debe (${top.months.map(low).join(", ")}).`, ask: "si se pide pagar en cuotas y qué se paga primero.", href: "#deuda" }] : []),
+    ...(real < goals.retention ? [{ title: `Subir la renovación de ${real} % a ${goals.retention} %`, amount: `${S(juneSame - juneGoal)} menos de deuda`, why: `Sin vender más a nuevos, la deuda de ${low(lastMonth)} bajaría de ${S(juneSame)} a ${S(juneGoal)}.`, ask: "quién habla con cada alumno 10 días antes de que venza su plan.", href: "#alumnos" }] : []),
+    ...(goalClients !== null && goalClients > normal ? [{ title: "Traer más alumnos nuevos", amount: `de ${normal} a ${goalClients} por mes`, why: `Con la renovación en ${goals.retention} %, eso deja la deuda en cero en ${low(lastMonth)}. Un ex alumno que vuelve también cuenta.`, ask: "si esa meta es posible o si la deuda se paga en más meses.", href: "#meta" }] : []),
+    { title: "Revisar los gastos fijos", amount: `${S(monthCost)} al mes`, why: `Cada S/ 1,000 menos al mes baja la deuda de ${low(lastMonth)} en ${S(juneSame - run(real, { cut: 1000 }).at(-1)!.paceDebt)}. Lo que más pesa es ${data.costs[0]?.label.toLowerCase() ?? "el alquiler"} (${Math.round(((data.costs[0]?.pen ?? 0) / Math.max(1, monthCost)) * 100)} %).`, ask: "qué gasto se puede bajar o quitar.", href: "#deuda" },
+  ]
+
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <header>
@@ -166,26 +191,15 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         <p className="text-sm text-gray-600">Datos al {dm(data.today)}. Los dólares están pasados a soles.</p>
       </header>
 
-      <MonthStatus data={data} closeDebt={startDebt} />
+      <nav aria-label="Secciones" className="flex gap-2 flex-wrap text-sm">
+        {[["mes", "El mes"], ["meta", "Meta de venta"], ["escenarios", "Escenarios"], ["alumnos", "Alumnos"], ["dinero", "Dinero"], ["deuda", "Deuda y gastos"], ["pruebas", "Clases de prueba"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
+      </nav>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile bad label="Falta para pagar todo hoy" value={S(gap)} hint={`Debes ${S(P.owedNow)} y hay ${P.cash === null ? "sin dato" : S(P.cash)} en la cuenta${data.cash ? ` (al ${dm(data.cash.date)})` : ""}`} />
-        <Tile label={`Costo de ${low(focus)}`} value={S(monthCost)} hint="Todo lo que hay que pagar en el mes" />
-        <Tile label="Alumnos con plan" value={String(data.base.clients)} hint={`Necesitas unos ${breakEven} pagando cada mes para cubrir los gastos`} />
-        <Tile label="Renuevan de verdad" value={`${real} %`} hint={`Medido en ${data.settledCount} planes ya vencidos. Meta: ${goals.retention} %`} />
-      </div>
+      <BoardSummary monthlyGap={(juneSame - startDebt) / (P.months.length - 1)} debtNow={startDebt} debtEnd={juneSame} endMonth={low(lastMonth)} signals={signals} decisions={decisions} />
 
-      <section className="rounded-xl bg-[#0f1f3d] p-4 text-white md:p-5">
-        <h2 className="text-lg font-bold">En resumen</h2>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed">
-          <li>Al cerrar {low(month)} la deuda sería de <b>{S(startDebt)}</b>, contando lo que probablemente todavía entre.</li>
-          <li>Si todo sigue igual, en {low(lastMonth)} sería de <b>{S(same.at(-1)!.paceDebt)}</b>.</li>
-          <li>De {low(closed[0]?.month ?? month)} a {low(closed.at(-1)?.month ?? month)} entraron <b>{inN}</b> alumnos y se fueron <b>{outN}</b>. De los que entraron, <b>{data.stay.still}</b> siguen.</li>
-          {top && <li>Lo que más pesa en lo que debes es <b>{top.concept}</b>: {S(top.pen)} ({top.months.map(low).join(" y ")}), el {Math.round((top.pen / P.owedNow) * 100)} % del total.</li>}
-        </ul>
-      </section>
+      <MonthStatus data={data} />
 
-      <Block title={`¿Cuánto hay que vender en ${low(focus)}, además de las renovaciones?`} hint="Elige cuántos alumnos renuevan y en cuánto tiempo quieres terminar de pagar la deuda.">
+      <Block id="meta" title={`¿Cuánto hay que vender en ${low(focus)}, además de las renovaciones?`} hint="Elige cuántos alumnos renuevan y en cuánto tiempo se termina de pagar la deuda.">
         <div className="grid gap-3 md:grid-cols-2">
           <div><p className="mb-1.5 text-sm font-medium text-gray-800">Renuevan</p>
             <Pills label="Renuevan" value={rate} onChange={setRate} options={scenarios.map((s) => ({ value: s.r, label: `${s.r} %` }))} /></div>
@@ -205,7 +219,8 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
             <p className="text-sm text-gray-600">Venta extra en {low(focus)}</p>
             <p className="text-4xl font-bold text-gray-900">{S(extra)}</p>
             <p className="mt-2 text-[15px] text-gray-800">Son <b>{plural(target.totalClients, "alumno nuevo", "alumnos nuevos")}</b> de {S(P.ticket)} en promedio, contando a los que vuelven.</p>
-            <p className="mt-2 text-sm text-gray-700">Solo para que la deuda no crezca bastan {S(target.newSales)}. En los últimos meses vendiste a nuevos {S(P.pace)} por mes, unos {normal} alumnos.</p>
+            <p className="mt-2 text-sm text-gray-700">Solo para que la deuda no crezca bastan {S(target.newSales)}. En los últimos meses se vendió a nuevos {S(P.pace)} por mes, unos {normal} alumnos.</p>
+            {even !== null && even < target.totalClients && <p className="mt-2 text-sm text-gray-700"><b>¿Por qué no {even}?</b> Repartido parejo hasta {low(lastMonth)} y sin colchón, son unos {even} por mes. {name(focus)} pide más porque suma el colchón y los nuevos todavía no empiezan a renovar.</p>}
           </div>
         </div>
 
@@ -217,21 +232,21 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
               <Row label="Para que la deuda no crezca" value={s.min} />
               <Row label={`Pagando la deuda en ${catchUp} meses`} value={s.all} />
               <p className="flex justify-between py-1.5 text-sm text-gray-700">Alumnos nuevos para eso<span className="text-gray-900">{s.clients}</span></p>
-              <p className="mt-1 border-t border-gray-200 pt-2 text-sm text-gray-700">Vendiendo lo de siempre, en {low(lastMonth)} {s.june > 0 ? <>deberías <b className="text-gray-900">{S(s.june)}</b>.</> : <b className="text-gray-900">ya no deberías nada.</b>}</p>
+              <p className="mt-1 border-t border-gray-200 pt-2 text-sm text-gray-700">Vendiendo lo de siempre, en {low(lastMonth)} {s.june > 0 ? <>se deberían <b className="text-gray-900">{S(s.june)}</b>.</> : <b className="text-gray-900">ya no se debería nada.</b>}</p>
             </div>
           ))}
         </div>
       </Block>
 
-      <Block title="Prueba tu propio escenario" hint="Mueve las barras y mira qué pasa con la deuda.">
+      <Block id="escenarios" title="Prueba tu propio escenario" hint="Mueve las barras y mira qué pasa con la deuda.">
         <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <div className="space-y-5">
             <Slider label="Alumnos que renuevan" value={sim.rate} text={`${sim.rate} %`} min={30} max={100} step={1} onChange={(n) => setSim({ ...sim, rate: n })} />
             <Slider label="Alumnos nuevos cada mes" value={sim.clients} text={String(sim.clients)} min={0} max={40} step={1} onChange={(n) => setSim({ ...sim, clients: n })} />
-            <Slider label="Gastos que recortas cada mes" value={sim.cut} text={S(sim.cut)} min={0} max={8000} step={250} onChange={(n) => setSim({ ...sim, cut: n })} />
+            <Slider label="Recorte de gastos al mes" value={sim.cut} text={S(sim.cut)} min={0} max={8000} step={250} onChange={(n) => setSim({ ...sim, cut: n })} />
             <div className="rounded-xl bg-gray-50 p-4 text-[15px] text-gray-800" aria-live="polite">
-              {free ? <p>Terminas de pagar la deuda en <b>{low(free.month)}</b>.</p> : <p>En {low(lastMonth)} deberías <b>{S(simDebt)}</b>. Al cerrar {low(month)} serían {S(startDebt)}.</p>}
-              <p className="mt-2">{needed === null ? "Con esta renovación no alcanza ni con 80 alumnos nuevos al mes." : <>Para no deber nada en {low(lastMonth)} necesitas <b>{plural(needed, "alumno nuevo", "alumnos nuevos")} cada mes</b>.</>}</p>
+              {free ? <p>La deuda se termina de pagar en <b>{low(free.month)}</b>.</p> : <p>En {low(lastMonth)} se deberían <b>{S(simDebt)}</b>. Al cerrar {low(month)} serían {S(startDebt)}.</p>}
+              <p className="mt-2">{needed === null ? "Con esta renovación no alcanza ni con 80 alumnos nuevos al mes." : <>Para no deber nada en {low(lastMonth)} hacen falta <b>{plural(needed, "alumno nuevo", "alumnos nuevos")} cada mes</b>.</>}</p>
             </div>
           </div>
           <div>
@@ -254,7 +269,8 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         </div>
       </Block>
 
-      <Block title="¿Quiénes entraron y quiénes se fueron?" hint="“Se fue” = terminó su plan, no renovó y no tiene otro vigente. Toca un mes para ver los nombres.">
+      <p className="px-1 text-[15px] text-gray-800">De {low(closed[0]?.month ?? month)} a {low(closed.at(-1)?.month ?? month)} entraron <b>{inN}</b> alumnos y se fueron <b>{outN}</b>. De los que entraron, <b>{data.stay.still}</b> siguen.</p>
+      <Block id="alumnos" title="¿Quiénes entraron y quiénes se fueron?" hint="“Se fue” = terminó su plan, no renovó y no tiene otro vigente. Toca un mes para ver los nombres.">
         <div className="mb-2 flex gap-4 text-sm text-gray-800">
           <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm" style={{ background: COLOR.a }} />Entraron</span>
           <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm" style={{ background: COLOR.b }} />Se fueron</span>
@@ -292,7 +308,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         </div>
       </Block>
 
-      <Block title="¿Alcanzó lo que entró cada mes?" hint="La barra es lo que entró. La línea negra es lo que había que pagar.">
+      <Block id="dinero" title="¿Alcanzó lo que entró cada mes?" hint="La barra es lo que entró. La línea negra es lo que había que pagar.">
         <div className="mb-3 flex flex-wrap gap-4 text-sm text-gray-800">
           {([["Alumnos nuevos", COLOR.a], ["Renovaciones", COLOR.c], ["Otros", COLOR.d]] as const).map(([l, c]) => <span key={l} className="flex items-center gap-1.5"><i className="h-3 w-3 rounded-sm" style={{ background: c }} />{l}</span>)}
         </div>
@@ -314,7 +330,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         {history.some((h) => h.obligations === null) && <p className="mt-3 text-sm text-gray-600">En {history.filter((h) => h.obligations === null).map((h) => low(h.month)).join(" y ")} no están cargados todos los pagos, por eso no se compara.</p>}
       </Block>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div id="deuda" className="grid scroll-mt-20 gap-4 lg:grid-cols-2">
         <Block title="¿Qué se debe hoy?" hint={`${S(P.owedNow)} en total: ${S(P.arrears)} de meses anteriores y ${S(P.owedNow - P.arrears)} de ${low(month)}.`}>
           <HBars rows={[...data.owed.slice(0, 8).map((o) => ({ label: o.concept, hint: o.months.map(short).join(", "), pen: o.pen })), ...(data.owed.length > 8 ? [{ label: `Otros ${data.owed.length - 8} pagos`, pen: sum(data.owed.slice(8).map((o) => o.pen)) }] : [])]} />
           <Link href="/finances/obligaciones" className="mt-4 inline-block text-sm font-medium text-gray-900 underline">Marcar lo que ya se pagó</Link>
@@ -324,13 +340,25 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         </Block>
       </div>
 
-      <Block title="¿Funcionan las clases de prueba?" hint={`Últimos 90 días, desde el ${dm(data.trialsFrom)}. Solo las registradas en la app.`}>
+      <Block id="pruebas" title="¿Funcionan las clases de prueba?" hint={`Últimos 90 días, desde el ${dm(data.trialsFrom)}. Solo las registradas en la app.`}>
         <div className="grid grid-cols-3 gap-3">
           <Tile label="Agendadas" value={String(T.booked)} hint={T.unmarked ? `${T.unmarked} sin marcar` : "Todas marcadas"} />
           <Tile label="Asistieron" value={String(T.attended)} hint={`${T.noShow} no vinieron`} />
           <Tile label="Se inscribieron" value={String(T.won)} hint={T.conversion === null ? "Sin datos" : `${T.conversion} % de las que asistieron`} />
         </div>
       </Block>
+
+      <details className="rounded-xl border border-gray-200 bg-white p-4 text-[15px] text-gray-800">
+        <summary className="cursor-pointer font-semibold text-gray-900">Cómo se calculan estos números</summary>
+        <ul className="mt-3 list-disc space-y-2 pl-5">
+          <li><b>Deuda por cubrir hoy:</b> todo lo “Pendiente” en Obligaciones, de este mes y anteriores, menos lo que hay en la cuenta.</li>
+          <li><b>Deuda al cerrar {low(month)} ({S(startDebt)}):</b> la de hoy menos lo que probablemente todavía entre este mes.</li>
+          <li><b>Renovación:</b> de los planes que vencieron hace 30 a 120 días ({data.settledCount}), cuántos renovaron. Los más recientes no se cuentan porque todavía pueden pagar.</li>
+          <li><b>“Si todo sigue igual”:</b> renueva el {real} %, se vende a nuevos {S(P.pace)} al mes y entran {S(P.otherAvg)} por pases y productos.</li>
+          <li><b>Colchón:</b> {goals.margin} % extra sobre los pagos, para impuestos de lo que se venda e imprevistos. Solo está en la meta de venta.</li>
+          <li><b>Proyecciones:</b> son estimaciones. Los pagos de los próximos meses son los que están cargados en Obligaciones.</li>
+        </ul>
+      </details>
     </div>
   )
 }

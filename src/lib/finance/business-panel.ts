@@ -35,7 +35,7 @@ export async function getBusinessPanel() {
       where: { clientId: { not: null }, category: { in: ["MEMBERSHIP", "PERSONAL_TRAINING"] }, amount: { gt: 0 } },
       select: { clientId: true, amount: true, currency: true, date: true, client: { select: { firstName: true, lastName: true } } },
     }),
-    prisma.monthlyExpense.findMany({ select: { concept: true, amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true } }),
+    prisma.monthlyExpense.findMany({ select: { concept: true, amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true, paidAt: true } }),
   ])
   const odds = renewalOdds(cycles, today)
 
@@ -119,11 +119,14 @@ export async function getBusinessPanel() {
     o.pen += e.pen
     owed.set(e.concept, o)
   }
+  // Obligaciones pagadas este mes: cuánto fue para pagos de este mes y cuánto para atrasados
+  const paidNow = rows.filter((e) => e.status === "PAGADO" && e.paidAt && calendarYmd(e.paidAt).startsWith(month))
+  const used = { current: Math.round(paidNow.filter((e) => e.ym === month).reduce((s, e) => s + e.pen, 0)), previous: Math.round(paidNow.filter((e) => e.ym < month).reduce((s, e) => s + e.pen, 0)) }
   const costs = new Map<string, number>()
   for (const e of rows.filter((e) => e.ym === board.focus)) costs.set(groupOf(e.concept), (costs.get(groupOf(e.concept)) ?? 0) + e.pen)
 
   return {
-    today, month, status, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
+    today, month, status, used, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
     history: board.history, base: board.base, arrearsByMonth: board.arrearsByMonth, trials: board.trials.recent, trialsFrom: addDaysYmd(today, -90),
     people, stay: { joined: cohort.length, still: cohort.filter((p) => p.now !== "gone").length },
     owed: [...owed.values()].map((o) => ({ ...o, pen: Math.round(o.pen) })).sort((a, b) => b.pen - a.pen),
