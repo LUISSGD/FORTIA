@@ -174,6 +174,8 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
   const big = [...pending].sort((a, b) => b.amount - a.amount).slice(0, 3)
   const since = history.filter((h) => !h.current).slice(-3)
   const period = since.length ? `${low(since[0].month)} a ${full(since.at(-1)!.month)}` : full(month)
+  // Misma cifra que "Renovaciones" en Ingresos y obligaciones: ahí van también los exalumnos que volvieron
+  const renewalAvg = sum(since.map((h) => h.renewalIncome)) / Math.max(1, since.length)
   const joins = (P.pace / Math.max(1, P.ticket)).toFixed(1)
   const costAvg = sum(P.months.slice(1).map((m) => P.obligations[m] ?? 0)) / Math.max(1, P.months.length - 1)
   const signals: Signal[] = [
@@ -210,7 +212,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
       </header>
 
       <nav aria-label="Secciones" className="flex flex-wrap gap-2 text-sm">
-        {[["mes", "Avance del mes"], ["meta", "Meta de ventas"], ["escenarios", "Escenarios"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
+        {[["mes", "Avance del mes"], ["meta", "Metas del mes"], ["escenarios", "Escenarios"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
       </nav>
 
       <BoardSummary signals={signals} decisions={decisions}
@@ -219,7 +221,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
 
       <MonthStatus data={data} closeDebt={startDebt} />
 
-      <Block id="meta" title={`Meta de ventas nuevas: ${full(focus)}`} hint="Ingreso por altas que se necesita, además de las renovaciones, para cubrir las obligaciones y reducir la deuda.">
+      <Block id="meta" title={`Venta nueva requerida (sin contar renovaciones): ${full(focus)}`} hint="El mes tiene dos metas que se suman: cobrar las renovaciones y vender altas. Juntas cubren las obligaciones y reducen la deuda.">
         <div className="grid gap-3 md:grid-cols-2">
           <div><p className="mb-1.5 text-sm font-medium text-gray-800">Tasa de renovación</p>
             <Pills label="Tasa de renovación" value={rate} onChange={setRate} options={scenarios.map((x) => ({ value: x.r, label: `${x.r} % · ${x.label}` }))} /></div>
@@ -231,19 +233,29 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
             <Row label={`Obligaciones de ${low(focus)}`} value={target.obligations} />
             <Row sign="+" label={`Contingencia (${goals.margin} %)`} value={target.needed - target.obligations} />
             <Row sign="+" label={`Cuota de la deuda (${S(startDebt)} en ${catchUp} meses)`} value={target.catchUp} />
-            <Row sign="−" label={`Renovaciones esperadas (tasa de ${rate} %)`} value={target.renewals} />
+            <Row sign="−" label={`Meta 1: renovaciones (tasa de ${rate} %)`} value={target.renewals} />
             <Row sign="−" label="Otros ingresos (promedio de 3 meses)" value={target.other} />
-            <Row strong label="Venta nueva requerida" value={extra} />
+            <Row strong label="Meta 2: venta nueva requerida" value={extra} />
+          </div>
+          <div className="space-y-3">
+          <div className="rounded-xl bg-gray-50 p-4">
+            <p className="text-sm font-medium text-gray-800">Meta 1: cobrar en renovaciones</p>
+            <p className="text-3xl font-bold text-gray-900">{S(target.renewals)}</p>
+            <p className="mt-2 text-[15px] text-gray-800">Supone que renueva el <b>{rate} %</b> de los planes que vencen.{rate > real && <> La tasa actual es de {real} %.</>}</p>
+            <dl className="mt-3 text-sm text-gray-700">
+              <div className="flex justify-between gap-3"><dt>Renovaciones promedio, {period} (con exalumnos que volvieron)</dt><dd className="whitespace-nowrap font-semibold text-gray-900">{S(renewalAvg)}</dd></div>
+            </dl>
           </div>
           <div className="rounded-xl bg-gray-50 p-4">
-            <p className="text-sm text-gray-600">Venta nueva requerida en {full(focus)}</p>
-            <p className="text-4xl font-bold text-gray-900">{S(extra)}</p>
+            <p className="text-sm font-medium text-gray-800">Meta 2: vender en altas</p>
+            <p className="text-3xl font-bold text-gray-900">{S(extra)}</p>
             <p className="mt-2 text-[15px] text-gray-800">Equivale a <b>{plural(target.totalClients, "alta", "altas")}</b> con un ticket promedio de {S(P.ticket)}. Incluye las reincorporaciones de exalumnos.</p>
             <dl className="mt-3 space-y-1.5 text-sm text-gray-700">
               <div className="flex justify-between gap-3"><dt>Mínimo para no aumentar la deuda</dt><dd className="whitespace-nowrap font-semibold text-gray-900">{S(target.newSales)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Venta nueva promedio, {period}</dt><dd className="whitespace-nowrap font-semibold text-gray-900">{S(P.pace)}</dd></div>
             </dl>
             {even !== null && even < target.totalClients && <p className="mt-3 text-sm text-gray-700">Referencia: con {even} altas constantes por mes, la deuda se salda en {full(lastMonth)}. La meta de {low(focus)} es mayor porque incluye la contingencia y porque las altas nuevas aún no generan renovaciones.</p>}
+          </div>
           </div>
         </div>
       </Block>
