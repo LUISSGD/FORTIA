@@ -154,7 +154,7 @@ export default function MonthStatus({ data, closeDebt }: { data: BusinessPanelDa
             <div className="rounded-xl bg-gray-50 p-4">
               <Line label="Renovaciones pendientes" value={renewals} />
               <Line total label="Cobro esperado" hint="Ajustado por probabilidad de renovación" value={expected + balances} />
-              <p className="mt-2 text-sm text-gray-700">La venta nueva necesaria para {low(sel)} se detalla en <a href="#meta" className="font-medium underline">Meta de ventas nuevas</a>.</p>
+              <p className="mt-2 text-sm text-gray-700">La venta nueva necesaria para {low(sel)} se detalla en <a href="#meta" className="font-medium underline">Venta nueva requerida</a>.</p>
             </div>
           )}
         </div>
