@@ -1,8 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { cn } from "@/lib/utils"
+import PanelLink from "./PanelLink"
 import type { BusinessPanelData } from "@/lib/finance/business-panel"
 
 // Avance del mes: obligaciones contra ingresos, deuda neta de caja y su proyección al cierre, y detalle de renovaciones.
@@ -30,7 +30,7 @@ function Group({ title, list, tone, open, when }: { title: string; list: Item[];
       <ul className="pb-2 pl-6">
         {list.map((i, k) => (
           <li key={`${i.clientId}-${k}`} className="flex justify-between gap-3 py-1 text-sm">
-            <span className="min-w-0 text-gray-800"><Link href={`/coaching/clients/${i.clientId}`} className="hover:underline">{i.name}</Link> <span className="text-gray-600">· {when(i)}</span></span>
+            <span className="min-w-0 text-gray-800"><PanelLink href={`/coaching/clients/${i.clientId}`} className="hover:underline">{i.name}</PanelLink> <span className="text-gray-600">· {when(i)}</span></span>
             <span className="whitespace-nowrap tabular-nums text-gray-900">{S(i.amount)}</span>
           </li>
         ))}
@@ -148,7 +148,7 @@ export default function MonthStatus({ data, closeDebt }: { data: BusinessPanelDa
                   <Line total label="Total pagado" value={data.used.current + data.used.previous} />
                 </div>
               )}
-              <Link href="/finances/obligaciones" className="inline-block text-sm font-medium text-gray-900 underline">Actualizar pagos en Obligaciones</Link>
+              <PanelLink hide href="/finances/obligaciones" className="inline-block text-sm font-medium text-gray-900 underline">Actualizar pagos en Obligaciones</PanelLink>
             </>
           ) : (
             <div className="rounded-xl bg-gray-50 p-4">
