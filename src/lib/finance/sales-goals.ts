@@ -5,6 +5,7 @@ import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSamePerson, getSetting } from "@/lib/app-settings"
 import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
+import { getRenewalProjection } from "./renewals"
 import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
 import { addMonths, DEFAULT_GOALS, focusMonth, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
 
@@ -38,10 +39,11 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 export async function getSalesBoard() {
   const today = todayYmd()
   const month = today.slice(0, 7)
-  const [{ cycles, rate }, goals, current, allIncomes, clients, trials, expenses, bank] = await Promise.all([
+  const [{ cycles, rate }, goals, current, balances, allIncomes, clients, trials, expenses, bank] = await Promise.all([
     getRenewalCycles(),
     getSalesGoals(),
     getSamePerson(),
+    getRenewalProjection(month).then((p) => p.balancesTotal),
     prisma.income.findMany({ select: { amount: true, currency: true, category: true, date: true, clientId: true } }),
     prisma.client.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, createdAt: true, partnerOfId: true } }),
     prisma.trialClass.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, trialDate: true, status: true, trainer: true, clientId: true, enrolled: true, lostReason: true, lead: { select: { stage: true } } }, orderBy: { trialDate: "asc" } }),
@@ -160,7 +162,7 @@ export async function getSalesBoard() {
     projection: {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen + cur.backPen, renewals: cur.renewalIncome - cur.backPen, other: cur.other },
-      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
+      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, balances: Math.round(balances), showUp, goals,
     },
     realRate, settledCount, cash,
     /** Meses anteriores con pagos pendientes (solo totales) */

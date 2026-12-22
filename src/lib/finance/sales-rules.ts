@@ -68,6 +68,8 @@ export type ProjectionInput = {
   /** Todo lo que falta pagar hoy (atrasado + este mes) y lo que hay en la cuenta (null = sin dato) */
   owedNow: number
   cash: number | null
+  /** Saldos de planes ya vendidos que se cobran este mes */
+  balances?: number
   /** Asistencia a las clases de prueba agendadas (0 a 1) */
   showUp: number
   goals: SalesGoals
@@ -123,7 +125,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const obligations = i.obligations[month] ?? 0
     const needed = obligations * (1 + i.goals.margin / 100)
     const fixed = (base.get(month) ?? 0) + (now ? i.received.renewals : 0)
-    const other = now ? i.received.other + i.otherAvg * left : i.otherAvg
+    const other = now ? i.received.other + (i.balances ?? 0) + i.otherAvg * left : i.otherAvg
     const renewals = fixed + (fromGoal.get(month) ?? 0)
     const newSales = Math.max(0, needed - renewals - other)
     if (!now) cohort(fromGoal, month, newSales)
