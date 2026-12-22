@@ -201,7 +201,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
           <div className="rounded-xl bg-gray-50 p-4">
             <p className="text-sm text-gray-600">Venta extra en {low(focus)}</p>
             <p className="text-4xl font-bold text-gray-900">{S(extra)}</p>
-            <p className="mt-2 text-[15px] text-gray-800">Son <b>{plural(target.totalClients, "alumno nuevo", "alumnos nuevos")}</b> de {S(P.ticket)} en promedio{target.recoverClients > 0 && <>, más <b>{plural(target.recoverClients, "ex alumno que vuelve", "ex alumnos que vuelven")}</b></>}.</p>
+            <p className="mt-2 text-[15px] text-gray-800">Son <b>{plural(target.totalClients, "alumno nuevo", "alumnos nuevos")}</b> de {S(P.ticket)} en promedio, contando a los que vuelven.</p>
             <p className="mt-2 text-sm text-gray-700">Solo para que la deuda no crezca bastan {S(target.newSales)}. En los últimos meses vendiste a nuevos {S(P.pace)} por mes, unos {normal} alumnos.</p>
           </div>
         </div>

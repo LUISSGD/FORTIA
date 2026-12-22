@@ -143,7 +143,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
   Tres escenarios: tasa real, meta de retención y "Si renuevan todos" (tope para comparar; el mensaje de WhatsApp al equipo usa entonces la meta).
   Desde el 20 de diciembre (`isHolidayClose()`) no se cuenta con alumnos nuevos: diciembre muestra solo el cierre (cobrar) y la pantalla abre en enero (`focusMonth()`).
-  "De dónde sale la meta": renovaciones, ex alumnos (`recover`: los que no renovaron en 4 meses × la tasa medida de los que volvieron tras >30 días) y alumnos nuevos.
+  "De dónde sale la meta": renovaciones y alumnos nuevos. **Un ex alumno que vuelve cuenta como alumno nuevo** (decisión de Luis, 22/12/2026): no se separa en la meta, y si paga tras >30 días sin plan suma al avance del mes (`backPen`, `backClients`).
   Abre con la meta de retención, no con la tasa real. Dos metas de venta: mínimo (`newSales`: cubre el mes, la deuda no crece) y con lo atrasado (`+ catchUp`; `goalDebt` = deuda si se cumple).
   Metas (retención 75, conversión 40, colchón 10, meses para lo atrasado 6) en `AppSetting` `sales_goals`, solo las cambia el admin. **No muestra el detalle de
   Obligaciones** (hay sueldos), solo totales. Cliente nuevo = mes de su primer pago de plan. Prueba vendida = enlazada a un cliente o ficha creada esos días con

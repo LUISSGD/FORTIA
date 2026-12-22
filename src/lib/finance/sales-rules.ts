@@ -71,8 +71,6 @@ export type ProjectionInput = {
   /** Asistencia a las clases de prueba agendadas (0 a 1) */
   showUp: number
   goals: SalesGoals
-  /** Ex alumnos que se espera que vuelvan en el mes de trabajo (según cuántos volvieron antes) */
-  recover: { month: string; clients: number; pen: number }
 }
 
 export type MonthTarget = {
@@ -84,9 +82,7 @@ export type MonthTarget = {
   other: number
   /** Meta de venta nueva del mes para no generar deuda */
   newSales: number
-  /** Parte de la meta que se busca con ex alumnos; el resto, con alumnos nuevos */
-  recoverPen: number
-  recoverClients: number
+  /** Alumnos nuevos; un ex alumno que vuelve también cuenta como nuevo (decisión de Luis) */
   newClients: number
   /** Clases de prueba asistidas y agendadas (contando a los que faltan) */
   trials: number
@@ -131,9 +127,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const renewals = fixed + (fromGoal.get(month) ?? 0)
     const newSales = Math.max(0, needed - renewals - other)
     if (!now) cohort(fromGoal, month, newSales)
-    const back = month === i.recover.month ? i.recover : null
-    const recoverPen = back ? Math.min(newSales, back.pen) : 0
-    const newClients = Math.ceil((newSales - recoverPen) / Math.max(1, i.ticket))
+    const newClients = Math.ceil(newSales / Math.max(1, i.ticket))
     const trials = Math.ceil(newClients / (i.goals.conversion / 100))
 
     const paceNew = now ? i.received.newSales + (closing ? 0 : i.pace * left) : i.pace
@@ -148,9 +142,9 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const catchUp = now || k > i.goals.catchUpMonths ? 0 : startDebt / i.goals.catchUpMonths
     // Si las renovaciones ya cubren el mes, lo que sobra también baja la deuda
     if (!now) goalDebt = Math.max(0, goalDebt - catchUp - Math.max(0, renewals + other - needed))
-    const totalClients = Math.ceil((newSales + catchUp - recoverPen) / Math.max(1, i.ticket))
+    const totalClients = Math.ceil((newSales + catchUp) / Math.max(1, i.ticket))
     return {
-      month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), recoverPen: r(recoverPen), recoverClients: recoverPen > 0 ? back!.clients : 0, newClients, trials,
+      month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
       trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: r(catchUp), totalClients, goalDebt: r(goalDebt),
       paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
     }
