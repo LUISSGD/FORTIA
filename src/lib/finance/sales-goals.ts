@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { calendarYmd } from "@/lib/calendar"
 import { normalizePhone } from "@/lib/phone"
 import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
-import { getSetting } from "@/lib/app-settings"
+import { getSamePerson, getSetting } from "@/lib/app-settings"
 import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
 import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
@@ -38,15 +38,17 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 export async function getSalesBoard() {
   const today = todayYmd()
   const month = today.slice(0, 7)
-  const [{ cycles, rate }, goals, incomes, clients, trials, expenses, bank] = await Promise.all([
+  const [{ cycles, rate }, goals, current, allIncomes, clients, trials, expenses, bank] = await Promise.all([
     getRenewalCycles(),
     getSalesGoals(),
+    getSamePerson(),
     prisma.income.findMany({ select: { amount: true, currency: true, category: true, date: true, clientId: true } }),
     prisma.client.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, createdAt: true, partnerOfId: true } }),
     prisma.trialClass.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, trialDate: true, status: true, trainer: true, clientId: true, enrolled: true, lostReason: true, lead: { select: { stage: true } } }, orderBy: { trialDate: "asc" } }),
     prisma.monthlyExpense.findMany({ select: { amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true } }),
     prisma.cashPlan.findUnique({ where: { yearMonth: month }, select: { bankPen: true, bankUsd: true, exchangeRate: true, bankUpdatedAt: true } }),
   ])
+  const incomes = allIncomes.map((i) => ({ ...i, clientId: i.clientId && current(i.clientId) }))
   const pen = (n: number, c: string) => (c === "USD" ? n * rate : n)
 
   // ── Ingresos: cliente nuevo = los pagos de plan del mes en que pagó por primera vez
@@ -140,7 +142,7 @@ export async function getSalesBoard() {
   const lastEnd = new Map(cycles.map((c) => [c.clientId, c.id])) // vienen ordenados por fecha de fin
   // ── A quién recuperar: uno por alumno (su último plan), sin los que ya volvieron
   const lost = cycles
-    .filter((c) => !openIds.has(c.clientId) && lastEnd.get(c.clientId) === c.id)
+    .filter((c) => !openIds.has(current(c.clientId)) && lastEnd.get(c.clientId) === c.id)
     .filter((c) => (c.status === "lost" || c.status === "overdue") && c.end >= from && c.end <= today && c.amountPen > 0)
     .map((c) => ({ clientId: c.clientId, name: c.name, trainer: c.trainer, plan: c.plan, end: c.end, amount: c.amountPen, overdue: c.status === "overdue", hasPhone: !!normalizePhone(c.phone) }))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.end.localeCompare(a.end))

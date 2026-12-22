@@ -20,3 +20,12 @@ export function limaStamp(d: Date) {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ""
   return `${get("weekday").replace(".", "")} ${get("day")}/${get("month")}, ${get("hour")}:${get("minute")} ${get("dayPeriod").replace(/\s/g, " ")}`
 }
+
+/** Fichas repetidas de una misma persona: id de la ficha antigua → id de la ficha que usa hoy. */
+export const SAME_PERSON_KEY = "same_person"
+export async function getSamePerson(): Promise<(clientId: string) => string> {
+  const s = await getSetting(SAME_PERSON_KEY)
+  let map: Record<string, string> = {}
+  try { map = s ? JSON.parse(s.value) : {} } catch { /* sin enlaces */ }
+  return (id) => map[id] ?? id
+}
