@@ -166,7 +166,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         <p className="text-sm text-gray-600">Datos al {dm(data.today)}. Los dólares están pasados a soles.</p>
       </header>
 
-      <MonthStatus data={data} />
+      <MonthStatus data={data} closeDebt={startDebt} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile bad label="Falta para pagar todo hoy" value={S(gap)} hint={`Debes ${S(P.owedNow)} y hay ${P.cash === null ? "sin dato" : S(P.cash)} en la cuenta${data.cash ? ` (al ${dm(data.cash.date)})` : ""}`} />

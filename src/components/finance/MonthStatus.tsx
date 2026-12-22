@@ -38,7 +38,7 @@ function Group({ icon, title, list, tone, open, when }: { icon: string; title: s
   )
 }
 
-export default function MonthStatus({ data }: { data: BusinessPanelData }) {
+export default function MonthStatus({ data, closeDebt }: { data: BusinessPanelData; /** Deuda con la que probablemente se cierra este mes */ closeDebt: number }) {
   const { today, month, projection: P } = data
   const [sel, setSel] = useState(month)
   const m = data.status.find((s) => s.month === sel)!
@@ -52,6 +52,11 @@ export default function MonthStatus({ data }: { data: BusinessPanelData }) {
   const day = Number(today.slice(8, 10)), daysLeft = days - day + 1
   const should = (m.goal * day) / days
   const due = [...m.paid, ...m.toCollect, ...m.moved, ...m.lost]
+  // Con lo atrasado: todo lo que sigue sin pagar menos lo que hay en la cuenta
+  const owed: [string, number, string?][] = now
+    ? [[`Pagos de ${low(sel)} sin pagar`, P.owedNow - P.arrears], ...data.arrearsByMonth.map((a): [string, number, string] => [`Atrasado de ${low(a.month)}`, a.pen, "+"]), ["Hay en la cuenta", P.cash ?? 0, "−"]]
+    : [[`Pagos de ${low(sel)}`, m.goal], [`Deuda con la que se cerraría ${low(month)}`, closeDebt, "+"]]
+  const all = Math.max(0, now ? P.owedNow - (P.cash ?? 0) : m.goal + closeDebt)
   const pct = (n: number) => `${Math.min(100, (n / Math.max(1, m.goal)) * 100)}%`
   const sell = (n: number) => (n > 0 ? <>{S(n)} <span className="font-normal">(unos {students(Math.ceil(n / Math.max(1, P.ticket)))} nuevos)</span></> : "nada, alcanza")
 
@@ -65,7 +70,7 @@ export default function MonthStatus({ data }: { data: BusinessPanelData }) {
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
-        {([["Debe entrar", m.goal, ""], [now ? "Ya entró" : "Entró", inc, ""], ["Falta", left, left > 0 ? "text-red-700" : ""]] as const).map(([l, v, c]) => (
+        {([["Pagos del mes", m.goal, ""], [now ? "Ya entró" : "Entró", inc, ""], ["Diferencia", left, left > 0 ? "text-red-700" : ""]] as const).map(([l, v, c]) => (
           <div key={l}><p className="text-sm text-gray-600">{l}</p><p className={cn("whitespace-nowrap text-lg font-bold text-gray-900 md:text-3xl", c)}>{S(v)}</p></div>
         ))}
       </div>
@@ -83,6 +88,17 @@ export default function MonthStatus({ data }: { data: BusinessPanelData }) {
           Al día {day} deberían haber entrado unos {S(should)}: van <b>{S(Math.abs(inc - should))} {inc < should ? "por debajo" : "por encima"}</b>. Para llegar tienen que entrar <b>{S(left / daysLeft)} {daysLeft > 1 && " por día"}</b> {daysLeft === 1 ? "hoy, último día del mes" : `en los ${daysLeft} días que quedan`}.
         </p>
       )}
+
+      <div className="mt-5 rounded-xl bg-[#0f1f3d] p-4 text-white">
+        <h3 className="font-semibold">Contando lo atrasado, para no deber nada</h3>
+        <div className="mt-2 text-[15px]">
+          {owed.map(([l, v, sign]) => <p key={l} className="flex justify-between gap-3 py-1">{l}<span className="whitespace-nowrap tabular-nums">{sign && `${sign} `}{S(v)}</span></p>)}
+          <p className="mt-1 flex justify-between gap-3 border-t border-white/30 pt-2 text-lg font-bold">Tiene que entrar<span className="whitespace-nowrap tabular-nums">{S(all)}</span></p>
+          <p className="flex justify-between gap-3 py-1">Por cobrar a alumnos, si pagan todos<span className="whitespace-nowrap tabular-nums">− {S(collect)}</span></p>
+          <p className="flex justify-between gap-3 border-t border-white/30 pt-2 text-lg font-bold">Falta vender<span className="whitespace-nowrap tabular-nums">{S(Math.max(0, all - collect))}</span></p>
+        </div>
+        {now && <p className="mt-2 text-sm text-white/80">Sale de lo que está “Pendiente” en Obligaciones y de la cuenta{data.cash ? ` al ${dm(data.cash.date)}` : ""}. Si algo ya se pagó, <Link href="/finances/obligaciones" className="underline">márcalo aquí</Link>.</p>}
+      </div>
 
       <div className="mt-5 grid gap-6 md:grid-cols-2">
         <div>
@@ -104,13 +120,13 @@ export default function MonthStatus({ data }: { data: BusinessPanelData }) {
             </div>
           )}
           <div className="rounded-xl bg-gray-50 p-4">
-            <h3 className="font-semibold text-gray-900">¿Cuánto hay que vender para llegar?</h3>
-            <p className="mt-2 text-[15px] text-gray-800">Si pagan todos los que faltan ({S(collect)}): <b>{sell(sellBest)}</b>.</p>
-            <p className="mt-1.5 text-[15px] text-gray-800">Si paga lo más probable ({S(likely)}): <b>{sell(sellLikely)}</b>.</p>
+            <h3 className="font-semibold text-gray-900">¿Y solo para los pagos de {low(sel)}?</h3>
+            <p className="mt-2 text-[15px] text-gray-800">Si pagan todos los que faltan ({S(collect)}), hay que vender <b>{sell(sellBest)}</b>.</p>
+            <p className="mt-1.5 text-[15px] text-gray-800">Si paga lo más probable ({S(likely)}), hay que vender <b>{sell(sellLikely)}</b>.</p>
           </div>
         </div>
       </div>
-      <p className="mt-4 text-sm text-gray-600">El objetivo son los pagos de {low(sel)}. No incluye {S(P.arrears)} atrasados de meses anteriores{now ? "" : `, lo que quede sin pagar de ${low(month)} ni lo que entre por pases y productos`}.</p>
+      <p className="mt-4 text-sm text-gray-600">{now ? "La diferencia compara lo que entró con los pagos del mes. Parte de lo que entró pudo usarse en pagos atrasados: por eso, para saber cuánto falta de verdad, mira el cuadro azul." : "No cuenta lo que entre por pases y productos."}</p>
     </section>
   )
 }
