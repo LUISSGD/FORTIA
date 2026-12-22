@@ -1,8 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { cn } from "@/lib/utils"
+import PanelLink from "./PanelLink"
 import type { BusinessPanelData } from "@/lib/finance/business-panel"
 
 // Cómo va el mes: cuánto hay que juntar, cuánto entró, cuánto falta cobrar (con nombres) y cuánto falta vender.
@@ -29,7 +29,7 @@ function Group({ icon, title, list, tone, open, when }: { icon: string; title: s
       <ul className="pb-2 pl-6">
         {list.map((i, k) => (
           <li key={`${i.clientId}-${k}`} className="flex justify-between gap-3 py-1 text-sm">
-            <span className="min-w-0 text-gray-800"><Link href={`/coaching/clients/${i.clientId}`} className="hover:underline">{i.name}</Link> <span className="text-gray-600">· {when(i)}</span></span>
+            <span className="min-w-0 text-gray-800"><PanelLink href={`/coaching/clients/${i.clientId}`} className="hover:underline">{i.name}</PanelLink> <span className="text-gray-600">· {when(i)}</span></span>
             <span className="whitespace-nowrap tabular-nums text-gray-900">{S(i.amount)}</span>
           </li>
         ))}

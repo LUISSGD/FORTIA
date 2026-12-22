@@ -1,11 +1,11 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import Link from "next/link"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { projectTargets } from "@/lib/finance/sales-rules"
 import MonthStatus from "./MonthStatus"
+import PanelLink, { PanelEmbedded } from "./PanelLink"
 import type { BusinessPanelData, PanelPerson } from "@/lib/finance/business-panel"
 
 // Panel del negocio: una pregunta por bloque, de lo más urgente a lo más detallado.
@@ -91,7 +91,7 @@ function People({ list, tab }: { list: PanelPerson[]; tab: Tab }) {
       {[...list].sort((a, b) => a.date.localeCompare(b.date)).map((p, i) => (
         <li key={`${p.clientId}-${i}`} className="flex items-start justify-between gap-3 py-2.5">
           <div className="min-w-0">
-            <Link href={`/coaching/clients/${p.clientId}`} className="font-medium text-gray-900 hover:underline">{p.name}</Link>
+            <PanelLink href={`/coaching/clients/${p.clientId}`} className="font-medium text-gray-900 hover:underline">{p.name}</PanelLink>
             <p className="text-sm text-gray-600">{p.plan}</p>
             {(p.note || p.now) && <p className="text-sm text-gray-800">{p.note ?? NOW[p.now!]}</p>}
           </div>
@@ -105,7 +105,7 @@ function People({ list, tab }: { list: PanelPerson[]; tab: Tab }) {
   )
 }
 
-export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
+export default function BusinessPanel({ data, embedded = false }: { data: BusinessPanelData; embedded?: boolean }) {
   const { projection: P, goals, focus, month, history } = data
   const real = data.realRate
   const [rate, setRate] = useState(goals.retention)
@@ -160,6 +160,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
   const T = data.trials
 
   return (
+    <PanelEmbedded value={embedded}>
     <div className="mx-auto max-w-6xl space-y-4">
       <header>
         <h1 className="text-2xl font-bold text-gray-900">Panel del negocio</h1>
@@ -288,7 +289,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
             ))}
           </div>
           <People list={group[tab]} tab={tab} />
-          {tab === "due" && group.due.length > 0 && <p className="text-sm text-gray-700">Lo más probable es cobrar {S(sum(group.due.map((p) => (p.amount * p.chance) / 100)))} de {S(sum(group.due.map((p) => p.amount)))}. <Link className="font-medium underline" href="/finances/renovaciones">Anotar qué dijo cada uno</Link></p>}
+          {tab === "due" && group.due.length > 0 && <p className="text-sm text-gray-700">Lo más probable es cobrar {S(sum(group.due.map((p) => (p.amount * p.chance) / 100)))} de {S(sum(group.due.map((p) => p.amount)))}. <PanelLink hide className="font-medium underline" href="/finances/renovaciones">Anotar qué dijo cada uno</PanelLink></p>}
         </div>
       </Block>
 
@@ -317,7 +318,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Block title="¿Qué se debe hoy?" hint={`${S(P.owedNow)} en total: ${S(P.arrears)} de meses anteriores y ${S(P.owedNow - P.arrears)} de ${low(month)}.`}>
           <HBars rows={[...data.owed.slice(0, 8).map((o) => ({ label: o.concept, hint: o.months.map(short).join(", "), pen: o.pen })), ...(data.owed.length > 8 ? [{ label: `Otros ${data.owed.length - 8} pagos`, pen: sum(data.owed.slice(8).map((o) => o.pen)) }] : [])]} />
-          <Link href="/finances/obligaciones" className="mt-4 inline-block text-sm font-medium text-gray-900 underline">Marcar lo que ya se pagó</Link>
+          <PanelLink hide href="/finances/obligaciones" className="mt-4 inline-block text-sm font-medium text-gray-900 underline">Marcar lo que ya se pagó</PanelLink>
         </Block>
         <Block title="¿En qué se va el dinero?" hint={`Los ${S(monthCost)} de ${low(focus)}, por tipo de gasto.`}>
           <HBars rows={data.costs.map((c) => ({ label: c.label, hint: `${Math.round((c.pen / Math.max(1, monthCost)) * 100)} %`, pen: c.pen }))} />
@@ -332,5 +333,6 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         </div>
       </Block>
     </div>
+    </PanelEmbedded>
   )
 }
