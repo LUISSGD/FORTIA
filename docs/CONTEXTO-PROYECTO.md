@@ -54,6 +54,9 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   APIs `src/app/api/{coaching,app,trainer}/**`, lógica `src/lib/coaching/*`.
 - **Clientes ↔ Coaching** (`lifecycle.ts`): cliente inactivo = perfil STANDBY y viceversa (`setCoachingStatus`).
   Eliminar clientes (solo ADMIN): Coaching → Clientes → seleccionar → Eliminar, escribiendo ELIMINAR (`/api/coaching/clients/delete`). Borra todo salvo los ingresos de Finanzas, que quedan sin cliente.
+- **Coaching → Clientes** (`/coaching/clients`) abre en **Lista** (`ClientsDirectory.tsx`): la misma pantalla "👥 Clientes" de Fortia Chats (pedido de Luis, 22/12/2026), con totales,
+  grupos (Activos, Sin WhatsApp, Stand-by, Todos), entrenador, búsqueda y registro del WhatsApp (`/api/coaching/clients/phone`). Los datos y el guardado son los mismos de
+  `/api/integrations/clients` (`getClientsDirectory()` y `saveClientPhone()` en `src/lib/clients-directory.ts`). La tabla de seguimiento (filtros por columna, Excel, stand-by, eliminar, dar acceso) sigue en `?vista=tabla`.
 - **Pagos ↔ Finanzas ↔ Membresía** (`src/lib/finance-sync.ts`). `Payment.paidAt` = fecha del pago
   (define el mes en Finanzas; editable) = `Income.date`. Período del pago: membresía cubre del…al;
   clases EP y nutrición, un solo día.
