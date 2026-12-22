@@ -58,6 +58,7 @@ const DEFS: Def[] = [
   { section: "alumnos", key: "comunidad", emoji: "🏆", title: "Comunidad", hint: "Retos y ranking de alumnos", admin: "/coaching/community" },
 
   // ── Dinero
+  { section: "dinero", key: "panel", emoji: "🧭", title: "Panel del negocio", hint: "Deuda, escenarios, quién entró y quién se fue", admin: "/finances/panel" },
   { section: "dinero", key: "finanzas", emoji: "💵", title: "Finanzas", hint: "Ingresos, egresos y resumen del mes", admin: "/finances", staff: { module: "finances", href: "/finances" } },
   { section: "dinero", key: "ventas", emoji: "🚀", title: "Objetivos de ventas", hint: "Cuánto vender este mes y cómo vamos", admin: "/ventas", staff: { module: "sales", href: "/ventas" } },
   { section: "dinero", key: "renovaciones", emoji: "🔄", title: "Renovaciones", hint: "Quién renueva y cuánto tarda", admin: "/finances/renovaciones", staff: { module: "projection", href: "/finances/renovaciones" } },

@@ -84,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Finanzas",
     items: [
       { href: "/finances", label: "Resumen", icon: DollarSign, exact: true },
+      { href: "/finances/panel", label: "Panel del negocio", icon: TrendingUp },
       { href: "/ventas", label: "Objetivos de ventas", icon: Target },
       { href: "/finances/renovaciones", label: "Renovaciones", icon: TrendingUp },
       { href: "/finances/cobranza", label: "Cobranza", icon: HandCoins },
