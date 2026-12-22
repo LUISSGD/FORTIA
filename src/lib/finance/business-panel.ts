@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { calendarYmd } from "@/lib/calendar"
 import { addDaysYmd, todayYmd } from "@/lib/coaching/dates"
+import { getSamePerson } from "@/lib/app-settings"
 import { getRenewalCycles } from "./renewal-cycles"
 import { chance, renewalOdds, type RenewalCycle } from "./renewal-rules"
 import { getSalesBoard } from "./sales-goals"
@@ -22,9 +23,10 @@ export type PanelPerson = { clientId: string; name: string; plan: string; date: 
 
 export async function getBusinessPanel() {
   const today = todayYmd(), month = today.slice(0, 7)
-  const [board, { cycles, rate }, incomes, expenses] = await Promise.all([
+  const [board, { cycles, rate }, current, incomes, expenses] = await Promise.all([
     getSalesBoard(),
     getRenewalCycles(),
+    getSamePerson(),
     prisma.income.findMany({
       where: { clientId: { not: null }, category: { in: ["MEMBERSHIP", "PERSONAL_TRAINING"] }, amount: { gt: 0 } },
       select: { clientId: true, amount: true, currency: true, date: true, client: { select: { firstName: true, lastName: true } } },
@@ -49,7 +51,7 @@ export async function getBusinessPanel() {
   }
 
   // Entraron: primer pago de plan de cada alumno (el monto es todo lo que pagó ese mes)
-  const paid = incomes.map((i) => ({ ...i, id: i.clientId!, ymd: calendarYmd(i.date), pen: i.currency === "USD" ? i.amount * rate : i.amount })).filter((i) => i.ymd <= today).sort((a, b) => a.ymd.localeCompare(b.ymd))
+  const paid = incomes.map((i) => ({ ...i, id: current(i.clientId!), ymd: calendarYmd(i.date), pen: i.currency === "USD" ? i.amount * rate : i.amount })).filter((i) => i.ymd <= today).sort((a, b) => a.ymd.localeCompare(b.ymd))
   const joined = new Map<string, PanelPerson>()
   for (const i of paid) {
     const p = joined.get(i.id)
@@ -68,7 +70,7 @@ export async function getBusinessPanel() {
   // Se fueron: su último plan terminó, no renovó y no tiene otro abierto. Cada persona sale una sola vez.
   const gone = [...byClient.values()].flatMap((list) => {
     const last = list.at(-1)!
-    return last.status === "lost" && last.end <= today && !openNames.has(key(last.name))
+    return last.status === "lost" && last.end <= today && !openNames.has(key(last.name)) && !openOf(current(last.clientId))
       ? [{ clientId: last.clientId, name: last.name, plan: last.plan, date: last.end, amount: last.amountPen, note: last.skipReason }] : []
   })
   const lastGone = gone.filter((g) => !gone.some((x) => x !== g && key(x.name) === key(g.name) && x.date > g.date))

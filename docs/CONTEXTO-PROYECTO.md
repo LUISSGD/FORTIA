@@ -137,7 +137,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   Mensajes `RENEWAL_MID` y `RENEWAL_TEN`, editables en Cobranza. También cuenta en la notificación de la mañana.
 - **Panel del negocio** (`/finances/panel`, solo ADMIN: muestra el detalle de las obligaciones; `getBusinessPanel()` en `src/lib/finance/business-panel.ts`): resumen para Luis con los mismos
   cálculos de Objetivos de ventas (`projectTargets()`) y Renovaciones. Venta extra del mes según renovación y meses para pagar la deuda, simulador (renovación, alumnos nuevos, recorte de gastos),
-  quién entró (primer pago de plan) y quién se fue (último plan perdido y ninguno abierto; una vez por persona, fichas repetidas se unen por nombre), ingresos contra pagos, qué se debe y en qué se gasta (`GROUPS`, por nombre del concepto).
+  quién entró (primer pago de plan) y quién se fue (último plan perdido y ninguno abierto; una vez por persona, fichas repetidas se unen por nombre o, si el nombre es distinto, con `AppSetting` `same_person` = `{ficha antigua: ficha actual}`, `getSamePerson()`, que también usa Objetivos de ventas), ingresos contra pagos, qué se debe y en qué se gasta (`GROUPS`, por nombre del concepto).
 - **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones
   a la tasa **real** (`realRenewalRate()`: vencimientos de hace 30 a 120 días) − otros ingresos; de ahí alumnos nuevos (ticket promedio) y clases de prueba
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
