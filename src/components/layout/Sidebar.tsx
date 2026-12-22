@@ -40,6 +40,7 @@ const adminNavItems = [
   { href: "/finances/monthly-expenses", label: "Gastos Corrientes", icon: ClipboardList },
   { href: "/finances/obligaciones", label: "Obligaciones", icon: AlertCircle },
   { href: "/finances/plan", label: "Plan del mes", icon: Target },
+  { href: "/finances/panel", label: "Panel del negocio", icon: LineChart },
   { href: "/ventas", label: "Objetivos de ventas", icon: Target },
   { href: "/finances/renovaciones", label: "Renovaciones", icon: LineChart },
   { href: "/training-plans", label: "Entrena. Personal", icon: Dumbbell },
