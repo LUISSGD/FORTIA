@@ -135,7 +135,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   cómo le va: contento, o algo por corregir con nota, que sigue saliendo hasta marcarlo resuelto. Con 10 días o menos, si continúa: sí (fecha), lo está pensando (vuelve a
   los 3 días, igual que si ya se le escribió) o no (motivo). Se guarda en `FollowUp` con `step` MID (GOOD/ISSUE, `note`) y TEN (TALKED), que Cobranza y el bot no toman en cuenta.
   Mensajes `RENEWAL_MID` y `RENEWAL_TEN`, editables en Cobranza. También cuenta en la notificación de la mañana.
-- **Panel del negocio** (`/finances/panel`, solo ADMIN: muestra el detalle de las obligaciones; `getBusinessPanel()` en `src/lib/finance/business-panel.ts`): resumen para Luis con los mismos
+- **Panel del negocio** (`/finances/panel`, solo ADMIN: muestra el detalle de las obligaciones; `getBusinessPanel()` en `src/lib/finance/business-panel.ts`): resumen para Luis. Arriba, **Cómo va el mes** (`MonthStatus.tsx`, este mes y el siguiente): objetivo = pagos del mes (sin lo atrasado), lo que entró, renovaciones que
+  debían entrar = ya renovaron + faltan + pagan otro mes + no renuevan (`monthRenewals()`), saldos y lo que falta vender aunque se cobre todo. El resto usa los mismos
   cálculos de Objetivos de ventas (`projectTargets()`) y Renovaciones. Venta extra del mes según renovación y meses para pagar la deuda, simulador (renovación, alumnos nuevos, recorte de gastos),
   quién entró (primer pago de plan) y quién se fue (último plan perdido y ninguno abierto; una vez por persona, fichas repetidas se unen por nombre o, si el nombre es distinto, con `AppSetting` `same_person` = `{ficha antigua: ficha actual}`, `getSamePerson()`, que también usa Objetivos de ventas), ingresos contra pagos, qué se debe y en qué se gasta (`GROUPS`, por nombre del concepto).
 - **Objetivos de ventas** (`/ventas`; módulo de staff `sales`, apagado por defecto): meta de venta nueva por mes = obligaciones × (1 + colchón) − renovaciones
@@ -143,7 +144,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   (conversión y asistencia). Cálculo puro en `src/lib/finance/sales-rules.ts` (`projectTargets()`, 7 meses), datos en `sales-goals.ts` (`getSalesBoard()`).
   Tres escenarios: tasa real, meta de retención y "Si renuevan todos" (tope para comparar; el mensaje de WhatsApp al equipo usa entonces la meta).
   Desde el 20 de diciembre (`isHolidayClose()`) no se cuenta con alumnos nuevos: diciembre muestra solo el cierre (cobrar) y la pantalla abre en enero (`focusMonth()`).
-  "De dónde sale la meta": renovaciones, ex alumnos (`recover`: los que no renovaron en 4 meses × la tasa medida de los que volvieron tras >30 días) y alumnos nuevos.
+  "De dónde sale la meta": renovaciones y alumnos nuevos. **Un ex alumno que vuelve cuenta como alumno nuevo** (decisión de Luis, 22/12/2026): no se separa en la meta, y si paga tras >30 días sin plan suma al avance del mes (`backPen`, `backClients`).
   Abre con la meta de retención, no con la tasa real. Dos metas de venta: mínimo (`newSales`: cubre el mes, la deuda no crece) y con lo atrasado (`+ catchUp`; `goalDebt` = deuda si se cumple).
   Metas (retención 75, conversión 40, colchón 10, meses para lo atrasado 6) en `AppSetting` `sales_goals`, solo las cambia el admin. **No muestra el detalle de
   Obligaciones** (hay sueldos), solo totales. Cliente nuevo = mes de su primer pago de plan. Prueba vendida = enlazada a un cliente o ficha creada esos días con

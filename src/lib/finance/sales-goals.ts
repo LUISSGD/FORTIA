@@ -67,6 +67,9 @@ export async function getSalesBoard() {
   }
   const newClients = (m: string) => [...firstPaid.values()].filter((d) => d.startsWith(m)).length
 
+  // Ex alumnos que volvieron: pagaron después de más de 30 días sin ningún plan. Suman al avance de la meta de alumnos nuevos.
+  const cameBack = (m: string) => cycles.filter((c) => c.next?.paidOn.startsWith(m) && c.gapDays! > 30 && !cycles.some((x) => x.clientId === c.clientId && x.paidOn < c.next!.paidOn && diffDaysYmd(c.next!.paidOn, x.end) <= 30))
+
   // ── Obligaciones por mes (solo totales) y lo atrasado sin pagar
   const oblig = new Map<string, { total: number; pending: number; n: number }>()
   for (const e of expenses) {
@@ -106,11 +109,12 @@ export async function getSalesBoard() {
     const s = renewalSummary(cycles.filter((c) => c.end.startsWith(m)))
     const i = income(m), o = oblig.get(m)
     const total = i.newSales + i.renewals + i.other
+    const back = cameBack(m)
     const complete = !!o && o.n >= MIN_CONCEPTS
     return {
       month: m, current: m === month,
       due: s.count, duePen: s.expectedPen, renewed: s.renewed, renewedPen: s.renewedPen, lost: s.lost, lostPen: s.lostPen, pending: s.pending, pendingPen: s.pendingPen, rate: s.rate,
-      newClients: newClients(m), newPen: Math.round(i.newSales), renewalIncome: Math.round(i.renewals), other: Math.round(i.other), income: Math.round(total),
+      newClients: newClients(m), newPen: Math.round(i.newSales), backClients: back.length, backPen: Math.round(Math.min(i.renewals, back.reduce((s, c) => s + c.next!.amountPen, 0))), renewalIncome: Math.round(i.renewals), other: Math.round(i.other), income: Math.round(total),
       obligations: complete ? Math.round(o.total) : null, result: complete ? Math.round(total - o.total) : null,
       trials: trialStats(tr.filter((t) => t.ymd.startsWith(m))),
     }
@@ -146,24 +150,17 @@ export async function getSalesBoard() {
     .filter((c) => (c.status === "lost" || c.status === "overdue") && c.end >= from && c.end <= today && c.amountPen > 0)
     .map((c) => ({ clientId: c.clientId, name: c.name, trainer: c.trainer, plan: c.plan, end: c.end, amount: c.amountPen, overdue: c.status === "overdue", hasPhone: !!normalizePhone(c.phone) }))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.end.localeCompare(a.end))
-  // Cuántos volvieron después de más de 30 días sin plan, de todos los que se fueron
-  const returned = cycles.filter((c) => c.gapDays !== null && c.gapDays > 30).length
-  const gone = cycles.filter((c) => c.status === "lost" && c.amountPen > 0 && lastEnd.get(c.clientId) === c.id).length
-  const returnRate = returned + gone >= 15 ? returned / (returned + gone) : 0.15
   const pool = lost.filter((c) => !c.overdue)
   const focus = focusMonth(today)
-  // En el mes en curso solo cuenta lo que queda del mes
-  const monthLeft = focus === month ? 1 - (Number(today.slice(8, 10)) - 1) / 31 : 1
-  const recover = { month: focus, clients: Math.round(pool.length * returnRate * monthLeft), pen: Math.round(pool.reduce((s, c) => s + c.amount, 0) * returnRate * monthLeft) }
   const dueFocus = open.filter((c) => c.end.startsWith(focus))
   return {
     today, month, goals, focus,
-    recovery: { returned, gone, pool: pool.length, withPhone: pool.filter((c) => c.hasPhone).length },
+    pool: pool.length,
     due: { count: dueFocus.length, pen: Math.round(dueFocus.reduce((s, c) => s + c.amountPen, 0)) },
     projection: {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
-      otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen, renewals: cur.renewalIncome, other: cur.other },
-      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals, recover,
+      otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen + cur.backPen, renewals: cur.renewalIncome - cur.backPen, other: cur.other },
+      pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, showUp, goals,
     },
     realRate, settledCount, cash,
     /** Meses anteriores con pagos pendientes (solo totales) */

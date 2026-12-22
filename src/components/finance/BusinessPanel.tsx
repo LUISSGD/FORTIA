@@ -5,6 +5,7 @@ import Link from "next/link"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { projectTargets } from "@/lib/finance/sales-rules"
+import MonthStatus from "./MonthStatus"
 import type { BusinessPanelData, PanelPerson } from "@/lib/finance/business-panel"
 
 // Panel del negocio: una pregunta por bloque, de lo más urgente a lo más detallado.
@@ -165,6 +166,8 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
         <p className="text-sm text-gray-600">Datos al {dm(data.today)}. Los dólares están pasados a soles.</p>
       </header>
 
+      <MonthStatus data={data} />
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile bad label="Falta para pagar todo hoy" value={S(gap)} hint={`Debes ${S(P.owedNow)} y hay ${P.cash === null ? "sin dato" : S(P.cash)} en la cuenta${data.cash ? ` (al ${dm(data.cash.date)})` : ""}`} />
         <Tile label={`Costo de ${low(focus)}`} value={S(monthCost)} hint="Todo lo que hay que pagar en el mes" />
@@ -201,7 +204,7 @@ export default function BusinessPanel({ data }: { data: BusinessPanelData }) {
           <div className="rounded-xl bg-gray-50 p-4">
             <p className="text-sm text-gray-600">Venta extra en {low(focus)}</p>
             <p className="text-4xl font-bold text-gray-900">{S(extra)}</p>
-            <p className="mt-2 text-[15px] text-gray-800">Son <b>{plural(target.totalClients, "alumno nuevo", "alumnos nuevos")}</b> de {S(P.ticket)} en promedio{target.recoverClients > 0 && <>, más <b>{plural(target.recoverClients, "ex alumno que vuelve", "ex alumnos que vuelven")}</b></>}.</p>
+            <p className="mt-2 text-[15px] text-gray-800">Son <b>{plural(target.totalClients, "alumno nuevo", "alumnos nuevos")}</b> de {S(P.ticket)} en promedio, contando a los que vuelven.</p>
             <p className="mt-2 text-sm text-gray-700">Solo para que la deuda no crezca bastan {S(target.newSales)}. En los últimos meses vendiste a nuevos {S(P.pace)} por mes, unos {normal} alumnos.</p>
           </div>
         </div>

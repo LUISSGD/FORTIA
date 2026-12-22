@@ -51,6 +51,8 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
   const closing = now && data.focus !== data.month
   const focus = month === data.focus
   const cur = history.at(-1)!
+  // Un ex alumno que vuelve también cuenta como alumno nuevo
+  const sold = { pen: cur.newPen + cur.backPen, clients: cur.newClients + cur.backClients }
   const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
   const daysLeft = now ? lastDay - Number(data.today.slice(8, 10)) + 1 : lastDay
   const weeks = Math.max(1, daysLeft / 7)
@@ -73,10 +75,9 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
     `Hay que pagar: ${S(m.obligations)}`,
     `Va a entrar por renovaciones y otros: ${S(m.renewals + m.other)}`,
     `*Falta vender: ${S(m.newSales)}*`, "",
-    ...(now && !closing ? [`Vendido hasta hoy: ${S(cur.newPen)} (${cur.newClients} alumnos nuevos)`, ""] : []),
+    ...(now && !closing ? [`Vendido hasta hoy: ${S(sold.pen)} (${sold.clients} alumnos nuevos)`, ""] : []),
     "*Qué tenemos que lograr:*",
-    ...(m.recoverClients ? [`- Que vuelvan ${m.recoverClients} ex alumnos (${S(m.recoverPen)})`] : []),
-    `- ${m.newClients} alumnos nuevos (${S(m.newSales - m.recoverPen)})`,
+    `- ${m.newClients} alumnos nuevos (${S(m.newSales)}), contando a los que vuelven`,
     `- ${m.trials} clases de prueba dadas (agendar ${m.trialsToBook}, porque algunos faltan)`,
     `- Vender ${goals.conversion} de cada 100 clases de prueba`,
     `- Que renueven ${goals.retention} de cada 100 alumnos (hoy: ${realRate})`, "",
@@ -109,7 +110,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
       {!closing && <section className="rounded-xl border border-gray-900 bg-white p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: {t.recoverPen > 0 ? "vender a ex alumnos y alumnos nuevos" : "vender a alumnos nuevos"}</p>
+            <p className="text-sm font-semibold text-gray-600">Meta de {name(month).toLowerCase()}: vender a alumnos nuevos</p>
             <p className="text-3xl font-bold tabular-nums text-gray-900">{S(t.newSales)}</p>
             {t.catchUp > 0 && <p className="text-sm text-gray-700">Es el mínimo para no deber más. Para bajar la deuda: <b>{S(t.newSales + t.catchUp)}</b> ({t.totalClients} alumnos nuevos).</p>}
           </div>
@@ -119,7 +120,7 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
             ))}
           </div>
         </div>
-        {scenario === "all" && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Es el máximo posible, para comparar: hoy renuevan {realRate} de cada 100. {t.newSales > 0 ? <>Aunque renovaran todos, habría que vender <b>{S(t.newSales)}</b> a alumnos nuevos{now && cur.newPen > 0 ? ` (ya van ${S(cur.newPen)})` : ""}.</> : "Con todos renovando, alcanzaría para pagar el mes sin vender a alumnos nuevos."}</p>}
+        {scenario === "all" && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Es el máximo posible, para comparar: hoy renuevan {realRate} de cada 100. {t.newSales > 0 ? <>Aunque renovaran todos, habría que vender <b>{S(t.newSales)}</b> a alumnos nuevos{now && sold.pen > 0 ? ` (ya van ${S(sold.pen)})` : ""}.</> : "Con todos renovando, alcanzaría para pagar el mes sin vender a alumnos nuevos."}</p>}
         <dl className="mt-3 divide-y divide-gray-100 text-sm">
           {[
             [`Hay que pagar en ${name(month).toLowerCase()}`, S(t.obligations)],
@@ -136,8 +137,8 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
 
         {now ? (
           <div className="mt-3 grid gap-4 md:grid-cols-3">
-            <Progress label="Venta nueva" done={cur.newPen} goal={t.newSales} money />
-            <Progress label="Alumnos nuevos" done={cur.newClients} goal={t.newClients} />
+            <Progress label="Venta nueva" done={sold.pen} goal={t.newSales} money />
+            <Progress label="Alumnos nuevos" done={sold.clients} goal={t.newClients} />
             <Progress label="Clases de prueba dadas" done={cur.trials.attended} goal={t.trials} />
           </div>
         ) : (
@@ -306,16 +307,15 @@ function MonthClose({ data, t }: { data: SalesBoardData; t: MonthTarget }) {
   )
 }
 
-/** De dónde sale la meta: primero lo más fácil (quien ya está), después quien ya estuvo y al final los nuevos. */
+/** De dónde sale la meta: primero los que ya están y después los nuevos (un ex alumno que vuelve cuenta como nuevo). */
 function Sources({ data, t, retention, usual }: { data: SalesBoardData; t: MonthTarget; retention: number; usual: number[] }) {
-  const { recovery: r, trials, due, goals } = data
+  const { pool, trials, due, goals } = data
   const list = (xs: { name: string; date: string }[]) => xs.map((x) => `${x.name} (${dm(x.date)})`).join(", ")
   const toClose = trials.undecided.length + trials.noShow.length + trials.unmarked.length
   const top = Math.max(...usual), low = Math.min(...usual)
   const steps = [
     { title: "Que renueven los que ya están", amount: t.renewals, goal: `${Math.ceil((due.count * retention) / 100)} de ${due.count} planes que vencen`, note: "Incluye también lo que se cobre de planes ya vencidos y de quienes renueven cada mes. Habla con ellos 10 días antes: salen en Hoy." },
-    ...(t.recoverPen > 0 ? [{ title: "Que vuelvan ex alumnos", amount: t.recoverPen, goal: `${t.recoverClients} de ${r.pool}`, note: `Antes volvieron ${r.returned} de ${r.returned + r.gone} que se fueron. ${r.withPhone < r.pool ? `Solo ${r.withPhone} de los ${r.pool} tienen celular en su ficha: consigue los demás primero.` : ""}` }] : []),
-    { title: "Que entren alumnos nuevos", amount: t.newSales - t.recoverPen, goal: `${t.newClients} alumnos`, note: `${t.trials} clases de prueba dadas y vender ${goals.conversion} de cada 100. Para eso hay que agendar ${t.trialsToBook}, unas ${Math.ceil(t.trialsToBook / weeksIn(t.month))} por semana.` },
+    { title: "Que entren alumnos nuevos", amount: t.newSales, goal: `${t.newClients} alumnos`, note: `${t.trials} clases de prueba dadas y vender ${goals.conversion} de cada 100. Para eso hay que agendar ${t.trialsToBook}, unas ${Math.ceil(t.trialsToBook / weeksIn(t.month))} por semana.${pool ? ` También cuentan los ex alumnos que vuelvan: ${pool} no renovaron en los últimos 4 meses.` : ""}` },
   ]
   return (
     <section className={card}>
