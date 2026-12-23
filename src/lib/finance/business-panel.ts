@@ -114,12 +114,13 @@ export async function getBusinessPanel({ hidePayroll = false } = {}) {
 
   // ── Pagos: qué se debe hoy (por concepto) y en qué se va un mes normal
   const rows = expenses.map((e) => ({ ...e, ym: `${e.year}-${String(e.month).padStart(2, "0")}`, pen: e.currency === "USD" ? e.amount * (e.exchangeRate ?? rate) : e.amount })).filter((e) => e.pen > 1)
+  const concept = (c: string) => (hidePayroll && /sueldo|comisi|evalu/i.test(c) ? "Sueldos y comisiones del equipo" : c)
   const owed = new Map<string, { concept: string; months: string[]; pen: number }>()
   for (const e of rows.filter((e) => e.ym <= month && e.status !== "PAGADO").sort((a, b) => a.ym.localeCompare(b.ym))) {
-    const o = owed.get(e.concept) ?? { concept: e.concept, months: [], pen: 0 }
-    o.months.push(e.ym)
+    const o = owed.get(concept(e.concept)) ?? { concept: concept(e.concept), months: [], pen: 0 }
+    if (!o.months.includes(e.ym)) o.months.push(e.ym)
     o.pen += e.pen
-    owed.set(e.concept, o)
+    owed.set(o.concept, o)
   }
   // Obligaciones pagadas este mes: cuánto fue para pagos de este mes y cuánto para atrasados
   const paidNow = rows.filter((e) => e.status === "PAGADO" && e.paidAt && calendarYmd(e.paidAt).startsWith(month))
@@ -128,7 +129,6 @@ export async function getBusinessPanel({ hidePayroll = false } = {}) {
   for (const e of rows.filter((e) => e.ym === board.focus)) costs.set(groupOf(e.concept), (costs.get(groupOf(e.concept)) ?? 0) + e.pen)
 
   // ── Flujo de caja por concepto
-  const concept = (c: string) => (hidePayroll && /sueldo|comisi|evalu/i.test(c) ? "Sueldos y comisiones del equipo" : c)
   const bills = new Map<string, Bill>()
   for (const e of rows.filter((e) => e.ym > month && board.projection.months.includes(e.ym))) {
     const b = bills.get(concept(e.concept)) ?? { concept: concept(e.concept), group: groupOf(e.concept), byMonth: {} }
