@@ -163,6 +163,7 @@ export async function getSalesBoard() {
       today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen + cur.backPen, renewals: cur.renewalIncome - cur.backPen, other: cur.other },
       pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, balances: Math.round(balances), showUp, goals,
+      usualIncome: Math.round(avg(last3.map((h) => h.income))),
     },
     realRate, settledCount, cash,
     /** Meses anteriores con pagos pendientes (solo totales) */
