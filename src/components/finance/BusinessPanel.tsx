@@ -163,7 +163,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
   const scenarios = [...new Set([real, goals.retention, 100])].map((r) => {
     const t = run(r, { months: catchUp }), f = t.find((x) => x.month === focus)!
     const ahead = t.slice(1)
-    return { r, label: r === 100 ? "Máximo teórico" : r === real ? "Actual" : "Meta", min: f.newSales, all: f.newSales + f.catchUp, clients: f.totalClients, june: t.at(-1)!.paceDebt, result: sum(ahead.map((x) => x.paceResult)) / ahead.length, paidIn: t.find((x) => x.paceDebt === 0)?.month ?? null }
+    return { r, label: r === 100 ? "Máximo teórico" : r === real ? "Actual" : "Meta", min: f.newSales, all: f.newSales + f.catchUp, clients: f.totalClients, june: t.at(-1)!.paceDebt, result: sum(ahead.map((x) => x.paceResult)) / ahead.length, vat: sum(ahead.map((x) => x.extraVat)) / ahead.length, paidIn: t.find((x) => x.paceDebt === 0)?.month ?? null }
   })
 
   /** Alumnos nuevos por mes, siempre los mismos, para no deber nada en el último mes proyectado */
@@ -180,7 +180,8 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
   const debtIn = (m: string) => byJoins.map((x) => S(x.runs[main].months.find((t) => t.month === m)!.paceDebt))
   const joinTable: CompareRow[] = [
     { group: `Con la tasa de renovación meta (${goals.retention} %)`, label: "Venta nueva al mes", hint: `Hoy: ${S(P.pace)} en promedio`, cells: byJoins.map((x) => S(x.pace)) },
-    { label: `Resultado de ${full(P.months[1])}`, hint: "Ingresos menos obligaciones", cells: byJoins.map((x) => S(x.runs[main].months[1].paceResult)) },
+    { label: `Resultado de ${full(P.months[1])}`, hint: "Ingresos menos obligaciones e IGV adicional", cells: byJoins.map((x) => S(x.runs[main].months[1].paceResult)) },
+    { label: "IGV adicional al mes", hint: `Promedio de ${low(P.months[1])} a ${full(lastMonth)}`, cells: byJoins.map((x) => S(sum(x.runs[main].months.slice(1, P.months.length).map((t) => t.extraVat)) / (P.months.length - 1))) },
     { label: `Deuda a ${full(P.months[2])}`, cells: debtIn(P.months[2]) },
     { label: `Deuda a ${full(lastMonth)}`, hint: `Parte de ${S(startDebt)} al cierre de ${full(month)}`, cells: debtIn(lastMonth), strong: true },
     ...joinRates.map((r, k) => ({
@@ -240,7 +241,8 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
     { label: "Ventas nuevas al mes", hint: `Promedio real de ${period}: ${joins} altas de ${S(P.ticket)}`, cells: scenarios.map(() => S(P.pace)) },
     { label: "Otros ingresos al mes", hint: `Pases, productos y nutrición. Promedio real de ${period}`, cells: scenarios.map(() => S(P.otherAvg)) },
     { label: "Obligaciones al mes", hint: `Promedio cargado de ${low(P.months[1])} a ${full(lastMonth)}`, cells: scenarios.map(() => S(costAvg)) },
-    { group: `Resultado a ${full(lastMonth)}`, label: "Resultado mensual promedio", hint: "Ingresos menos obligaciones", cells: scenarios.map((x) => S(x.result)) },
+    { label: "IGV adicional al mes", hint: "Por cobrar más que en un mes promedio. Promedio del período", cells: scenarios.map((x) => S(x.vat)) },
+    { group: `Resultado a ${full(lastMonth)}`, label: "Resultado mensual promedio", hint: "Ingresos menos obligaciones e IGV adicional", cells: scenarios.map((x) => S(x.result)) },
     { label: "Deuda proyectada", hint: `Parte de ${S(startDebt)} al cierre de ${full(month)}`, cells: scenarios.map((x) => (x.june === 0 && x.paidIn ? `S/\u00a00 (${low(x.paidIn)})` : S(x.june))), strong: true },
     { group: `Venta nueva requerida en ${full(focus)}`, label: "Para cubrir el mes", hint: `Obligaciones más ${goals.margin} % de contingencia. La deuda se mantiene`, cells: scenarios.map((x) => S(x.min)) },
     { label: `Para cubrir el mes y pagar la deuda en ${catchUp} meses`, cells: scenarios.map((x) => S(x.all)), strong: true },
@@ -434,6 +436,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
             ["Ventas nuevas", `Primeros pagos de plan. El promedio de ${period} es de ${S(P.pace)} al mes: ${joins} altas de ${S(P.ticket)}.`],
             ["Otros ingresos", `Pases del día, productos y nutrición. Promedio de ${period}: ${S(P.otherAvg)} al mes.`],
             ["Obligaciones futuras", `Montos cargados en Obligaciones de ${low(P.months[1])} a ${full(lastMonth)}. Son estimaciones y pueden variar.`],
+            ["IGV adicional", `Las obligaciones cargadas incluyen el IGV de un mes promedio (ingresos de ${S(P.usualIncome)}). Sobre lo que se cobre por encima se suma el 18 % incluido en el precio, que se paga el mes siguiente. Contabilidad debe validarlo.`],
             ["Contingencia", `${goals.margin} % sobre las obligaciones, para impuestos de las ventas adicionales e imprevistos. Se aplica solo a la meta de ventas.`],
             ["Punto de equilibrio", `Obligaciones de ${low(focus)} menos otros ingresos, entre el ingreso mensual promedio por alumno (${S(data.base.perClient)}).`],
           ] as const).map(([t, d]) => <div key={t}><dt className="font-semibold text-gray-900">{t}</dt><dd>{d}</dd></div>)}

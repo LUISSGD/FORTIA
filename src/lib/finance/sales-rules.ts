@@ -48,6 +48,9 @@ function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMont
   }
 }
 
+/** IGV (18 %) incluido en el precio */
+export const VAT_IN_PRICE = 18 / 118
+
 export type ProjectionInput = {
   today: string
   /** Del mes actual hacia adelante */
@@ -73,6 +76,8 @@ export type ProjectionInput = {
   /** Asistencia a las clases de prueba agendadas (0 a 1) */
   showUp: number
   goals: SalesGoals
+  /** Ingreso total de un mes normal: a ese nivel corresponde el IGV ya cargado en las obligaciones */
+  usualIncome: number
 }
 
 export type MonthTarget = {
@@ -97,6 +102,8 @@ export type MonthTarget = {
   goalDebt: number
   /** Si las ventas siguen como hasta ahora */
   paceIncome: number
+  /** IGV de lo cobrado el mes anterior por encima de un mes normal (no está en las obligaciones cargadas) */
+  extraVat: number
   paceResult: number
   paceDebt: number
 }
@@ -118,7 +125,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
   const closing = isHolidayClose(i.today)
   const left = (daysInMonth - Number(i.today.slice(8, 10))) / daysInMonth
-  let debt = i.arrears, startDebt = 0, goalDebt = 0
+  let debt = i.arrears, startDebt = 0, goalDebt = 0, lastIncome = 0
 
   return i.months.map((month, k) => {
     const now = k === 0
@@ -135,11 +142,14 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const paceNew = now ? i.received.newSales + (closing ? 0 : i.pace * left) : i.pace
     const paceIncome = fixed + (fromPace.get(month) ?? 0) + other + paceNew
     if (!now) cohort(fromPace, month, paceNew)
-    const paceResult = paceIncome - obligations
+    const extraVat = now ? 0 : Math.max(0, lastIncome - i.usualIncome) * VAT_IN_PRICE
+    const paceResult = paceIncome - obligations - extraVat
     // Este mes se parte de lo que de verdad se debe y hay en la cuenta; después se suma el resultado de cada mes
     const toCome = (realNow.get(month) ?? 0) + other + paceNew - i.received.newSales - i.received.other
     debt = Math.max(0, now && i.cash !== null ? i.owedNow - i.cash - toCome : debt - paceResult)
     if (now) startDebt = goalDebt = debt
+    // Lo de este mes, a la probabilidad real; después, lo proyectado
+    lastIncome = now ? i.received.renewals + i.received.newSales + i.received.other + toCome : paceIncome
     const r = Math.round
     const catchUp = now || k > i.goals.catchUpMonths ? 0 : startDebt / i.goals.catchUpMonths
     // Si las renovaciones ya cubren el mes, lo que sobra también baja la deuda
@@ -148,7 +158,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     return {
       month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
       trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: r(catchUp), totalClients, goalDebt: r(goalDebt),
-      paceIncome: r(paceIncome), paceResult: r(paceResult), paceDebt: r(debt),
+      paceIncome: r(paceIncome), extraVat: r(extraVat), paceResult: r(paceResult), paceDebt: r(debt),
     }
   })
 }
