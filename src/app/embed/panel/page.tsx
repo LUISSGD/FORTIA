@@ -14,7 +14,7 @@ export default async function EmbedPanelPage({ searchParams }: { searchParams: P
   }
   return (
     <main className="flex-1 bg-gray-50 p-3 pb-10 md:p-6">
-      <BusinessPanel data={await getBusinessPanel()} embedded />
+      <BusinessPanel data={await getBusinessPanel({ hidePayroll: true })} embedded />
     </main>
   )
 }

@@ -17,7 +17,7 @@ export const DEFAULT_GOALS: SalesGoals = { conversion: 40, retention: 75, margin
 export const GOAL_LIMITS: Record<keyof SalesGoals, [number, number]> = { conversion: [5, 100], retention: [10, 100], margin: [0, 50], catchUpMonths: [1, 24] }
 
 /** Plan por vencer: lo que pagaría al renovar, cuándo y cada cuántos días vuelve a vencer. */
-export type OpenPlan = { amount: number; end: string; days: number; /** Probabilidad de esta renovación (0 a 1); las siguientes usan la tasa general */ first?: number }
+export type OpenPlan = { amount: number; end: string; days: number; /** Probabilidad de esta renovación (0 a 1); las siguientes usan la tasa general */ first?: number; /** Tipo de plan (Fortia X, Prime, Elite) */ line?: string }
 /** Cómo compran los clientes nuevos: qué parte del dinero es de planes de tantos días. */
 export type PlanMix = { share: number; days: number }[]
 
@@ -50,6 +50,13 @@ function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMont
 
 /** IGV (18 %) incluido en el precio */
 export const VAT_IN_PRICE = 18 / 118
+
+/** Lo que se espera cobrar por mes si los planes vigentes se renuevan a la tasa `rate` */
+export function renewalsByMonth(i: Pick<ProjectionInput, "months" | "realRate">, plans: OpenPlan[], rate: number) {
+  const into = new Map<string, number>()
+  for (const p of plans) roll(into, { ...p, first: p.first === undefined || rate >= 1 ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, i.months[0], i.months.at(-1)!)
+  return into
+}
 
 export type ProjectionInput = {
   today: string
@@ -111,8 +118,7 @@ export type MonthTarget = {
 /** `rate`: % de renovación con el que se proyecta (0 a 1). */
 export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] {
   const [first, last] = [i.months[0], i.months.at(-1)!]
-  const base = new Map<string, number>()
-  for (const p of i.plans) roll(base, { ...p, first: p.first === undefined || rate >= 1 ? rate : Math.min(0.95, (p.first * rate) / i.realRate) }, rate, first, last)
+  const base = renewalsByMonth(i, i.plans, rate)
   // La deuda de partida es la misma en todos los escenarios: lo que falta de este mes, a la probabilidad real
   const realNow = new Map<string, number>()
   for (const p of i.plans) roll(realNow, p, i.realRate, first, first)

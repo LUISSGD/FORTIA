@@ -17,6 +17,7 @@ export const SALES_GOALS_KEY = "sales_goals"
 const FIRST_MONTH = "2026-08"
 /** Con menos conceptos que esto, el mes no tiene todas sus obligaciones cargadas y no se compara. */
 const MIN_CONCEPTS = 15
+const OTHER_LABELS: Record<string, string> = { DAY_PASS: "Pases de día", NUTRITION: "Nutrición", PRODUCT_SALE: "Productos" }
 /** Meses que se proyectan, contando el actual. */
 const HORIZON = 7
 
@@ -32,6 +33,14 @@ export function parseGoals(raw: unknown): SalesGoals {
 export async function getSalesGoals(): Promise<SalesGoals> {
   const s = await getSetting(SALES_GOALS_KEY)
   try { return parseGoals(s ? JSON.parse(s.value) : null) } catch { return DEFAULT_GOALS }
+}
+
+/** Tipo de plan por su nombre */
+export const planLine = (plan: string) => (/elite/i.test(plan) ? "Elite Athlete (personalizado)" : /prime/i.test(plan) ? "Prime Athlete" : /fortia x/i.test(plan) ? "Fortia X" : "Otros planes")
+export const shares = (xs: { label: string; pen: number }[]) => {
+  const all = xs.reduce((s, x) => s + x.pen, 0), by = new Map<string, number>()
+  for (const x of xs) by.set(x.label, (by.get(x.label) ?? 0) + x.pen)
+  return [...by].map(([label, v]) => ({ label, share: v / all })).sort((a, b) => b.share - a.share)
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0)
@@ -135,7 +144,7 @@ export async function getSalesBoard() {
   const days = (c: { start: string; end: string }) => Math.max(28, diffDaysYmd(c.end, c.start))
   const odds = renewalOdds(cycles, today)
   const open = cycles.filter((c) => !c.next && (c.status === "upcoming" || c.status === "overdue") && c.amountPen > 0)
-  const plans: OpenPlan[] = open.map((c) => ({ amount: c.amountPen, end: c.promise && c.promise > c.end ? c.promise : c.end, days: days(c), first: chance(c, odds, today) / 100 }))
+  const plans: OpenPlan[] = open.map((c) => ({ amount: c.amountPen, end: c.promise && c.promise > c.end ? c.promise : c.end, days: days(c), first: chance(c, odds, today) / 100, line: planLine(c.plan) }))
   const monthly = open.reduce((s, c) => s + (c.amountPen / days(c)) * 30, 0)
   const firstCycles = cycles.filter((c) => c.amountPen > 0 && firstPaid.get(c.clientId) === c.paidOn && c.paidOn >= addDaysYmd(today, -120))
   const mixTotal = firstCycles.reduce((s, c) => s + c.amountPen, 0)
@@ -166,6 +175,8 @@ export async function getSalesBoard() {
       usualIncome: Math.round(avg(last3.map((h) => h.income))),
     },
     realRate, settledCount, cash,
+    /** Cómo se reparten los otros ingresos por categoría */
+    otherShare: last3.some((h) => h.other) ? shares(rows.filter((i) => !plan(i.category) && last3.some((h) => i.ymd.startsWith(h.month))).map((i) => ({ label: OTHER_LABELS[i.category] ?? "Otros", pen: i.pen }))) : [{ label: "Otros", share: 1 }],
     /** Meses anteriores con pagos pendientes (solo totales) */
     arrearsByMonth: [...oblig].filter(([k, o]) => k < month && o.pending > 1).sort(([a], [b]) => a.localeCompare(b)).map(([k, o]) => ({ month: k, pen: Math.round(o.pending) })),
     history,
