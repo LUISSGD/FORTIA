@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
-import { projectTargets } from "@/lib/finance/sales-rules"
+import { PAYOFF_YEARS, projectPayoff, projectTargets } from "@/lib/finance/sales-rules"
 import BoardSummary, { type Decision, type Signal } from "./BoardSummary"
 import MonthStatus from "./MonthStatus"
 import PanelLink, { PanelEmbedded } from "./PanelLink"
@@ -20,6 +20,8 @@ const S = (n: number) => `${Math.round(n) < 0 ? "−" : ""}S/\u00a0${Math.abs(Ma
 const dm = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+/** Altas por mes que compara el directorio (pedido de Luis, 22/12/2026) */
+const JOINS = [10, 16, 20]
 const COLOR = { a: "#257de0", b: "#f47230", c: "#00b894", d: "#f2a600" }
 
 function Block({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: React.ReactNode }) {
@@ -80,6 +82,28 @@ function HBars({ rows }: { rows: { label: string; hint?: string; pen: number }[]
         </li>
       ))}
     </ul>
+  )
+}
+
+type CompareRow = { group?: string; label: string; hint?: string; cells: string[]; strong?: boolean }
+/** Tabla de tres escenarios: en el celular, el concepto va arriba y las tres cifras debajo */
+function Compare({ label, heads, rows }: { label: string; heads: string[]; rows: CompareRow[] }) {
+  return (
+    <div role="table" aria-label={label} className="text-sm">
+      <div role="row" className="grid grid-cols-3 gap-x-2 border-b-2 border-gray-900 pb-2 md:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))]">
+        <span role="columnheader" className="hidden md:block"><span className="sr-only">Concepto</span></span>
+        {heads.map((h) => <span key={h} role="columnheader" className="text-right font-bold text-gray-900">{h}</span>)}
+      </div>
+      {rows.map((t) => (
+        <div key={t.label}>
+          {t.group && <p className="bg-gray-100 px-2 py-1.5 font-semibold text-gray-900">{t.group}</p>}
+          <div role="row" className="grid grid-cols-3 gap-x-2 border-b border-gray-200 py-2 md:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] md:items-center">
+            <span role="rowheader" className="col-span-3 px-2 md:col-span-1"><span className={cn("text-gray-900", t.strong && "font-bold")}>{t.label}</span>{t.hint && <span className="block text-xs text-gray-600">{t.hint}</span>}</span>
+            {t.cells.map((c, k) => <span key={k} role="cell" className={cn("mt-1 text-right tabular-nums text-gray-900 md:mt-0", t.strong && "font-bold")}>{c}</span>)}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -146,6 +170,26 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
   const evenFor = (r: number) => { for (let n = 0; n <= 80; n++) if (run(r, { clients: n }).at(-1)!.paceDebt === 0) return n; return null }
   const even = useMemo(() => evenFor(rate), [rate, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Escenarios por altas: con la tasa meta, la real y una intermedia
+  const joinRates = [...new Set([goals.retention, Math.round((real + goals.retention) / 2), real])].sort((a, b) => b - a)
+  const byJoins = useMemo(() => JOINS.map((n) => {
+    const pace = normal ? (n * P.pace) / normal : n * P.ticket
+    return { n, pace, runs: joinRates.map((r) => projectPayoff({ ...P, pace, goals }, r / 100)) }
+  }), [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const main = joinRates.indexOf(goals.retention)
+  const debtIn = (m: string) => byJoins.map((x) => S(x.runs[main].months.find((t) => t.month === m)!.paceDebt))
+  const joinTable: CompareRow[] = [
+    { group: `Con la tasa de renovación meta (${goals.retention} %)`, label: "Venta nueva al mes", hint: `Hoy: ${S(P.pace)} en promedio`, cells: byJoins.map((x) => S(x.pace)) },
+    { label: `Resultado de ${full(P.months[1])}`, hint: "Ingresos menos obligaciones", cells: byJoins.map((x) => S(x.runs[main].months[1].paceResult)) },
+    { label: `Deuda a ${full(P.months[2])}`, cells: debtIn(P.months[2]) },
+    { label: `Deuda a ${full(lastMonth)}`, hint: `Parte de ${S(startDebt)} al cierre de ${full(month)}`, cells: debtIn(lastMonth), strong: true },
+    ...joinRates.map((r, k) => ({
+      group: k ? undefined : "Mes en que se salda la deuda",
+      label: `Si renueva el ${r} %`, hint: r === goals.retention ? "Meta" : r === real ? "Tasa actual" : "Punto intermedio", strong: r === goals.retention,
+      cells: byJoins.map((x) => { const m = x.runs[k].paidIn; return m ? `${short(m)} ${m.slice(0, 4)}` : "No se salda" }),
+    })),
+  ]
+
   // ── Simulador
   const mine = run(sim.rate, sim)
   const simDebt = mine.at(-1)!.paceDebt
@@ -191,7 +235,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
     ...(goalClients !== null && goalClients > normal ? [{ title: "Incrementar las altas mensuales", amount: `de ${joins} a ${goalClients} por mes`, why: `Junto con una tasa de renovación de ${goals.retention} %, permite saldar la deuda a ${full(lastMonth)}. Las reincorporaciones de exalumnos se cuentan como altas.`, ask: "si la meta es viable o si se amplía el plazo para pagar la deuda.", href: "#meta" }] : []),
     { title: "Revisión de gastos fijos", amount: `${S(monthCost)} al mes`, why: `Cada S/ 1,000 de reducción mensual disminuye la deuda a ${full(lastMonth)} en ${S(juneSame - run(real, { cut: 1000 }).at(-1)!.paceDebt)}. Rubro principal: ${data.costs[0]?.label.toLowerCase() ?? "alquiler"} (${Math.round(((data.costs[0]?.pen ?? 0) / Math.max(1, monthCost)) * 100)} %).`, ask: "rubros por renegociar, reducir o eliminar.", href: "#deuda" },
   ]
-  const table: { group?: string; label: string; hint?: string; cells: string[]; strong?: boolean }[] = [
+  const table: CompareRow[] = [
     { group: "Supuestos", label: "Tasa de renovación", hint: "Planes que se renuevan de cada 100 que vencen", cells: scenarios.map((x) => `${x.r} %`) },
     { label: "Ventas nuevas al mes", hint: `Promedio real de ${period}: ${joins} altas de ${S(P.ticket)}`, cells: scenarios.map(() => S(P.pace)) },
     { label: "Otros ingresos al mes", hint: `Pases, productos y nutrición. Promedio real de ${period}`, cells: scenarios.map(() => S(P.otherAvg)) },
@@ -212,7 +256,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
       </header>
 
       <nav aria-label="Secciones" className="flex flex-wrap gap-2 text-sm">
-        {[["mes", "Avance del mes"], ["meta", "Metas del mes"], ["escenarios", "Escenarios"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
+        {[["mes", "Avance del mes"], ["meta", "Metas del mes"], ["escenarios", "Renovación"], ["altas", "Altas por mes"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
       </nav>
 
       <BoardSummary signals={signals} decisions={decisions}
@@ -260,23 +304,14 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
         </div>
       </Block>
 
-      <Block id="escenarios" title="Comparación de escenarios" hint="Los tres escenarios comparten las mismas ventas nuevas, otros ingresos y obligaciones. Solo cambia la tasa de renovación.">
-        <div role="table" aria-label="Comparación de escenarios" className="text-sm">
-          <div role="row" className="grid grid-cols-3 gap-x-2 border-b-2 border-gray-900 pb-2 md:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))]">
-            <span role="columnheader" className="hidden md:block"><span className="sr-only">Concepto</span></span>
-            {scenarios.map((x) => <span key={x.r} role="columnheader" className="text-right font-bold text-gray-900">{x.label}</span>)}
-          </div>
-          {table.map((t) => (
-            <div key={t.label}>
-              {t.group && <p className="bg-gray-100 px-2 py-1.5 font-semibold text-gray-900">{t.group}</p>}
-              <div role="row" className="grid grid-cols-3 gap-x-2 border-b border-gray-200 py-2 md:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] md:items-center">
-                <span role="rowheader" className="col-span-3 px-2 md:col-span-1"><span className={cn("text-gray-900", t.strong && "font-bold")}>{t.label}</span>{t.hint && <span className="block text-xs text-gray-600">{t.hint}</span>}</span>
-                {t.cells.map((c, k) => <span key={k} role="cell" className={cn("mt-1 text-right tabular-nums text-gray-900 md:mt-0", t.strong && "font-bold")}>{c}</span>)}
-              </div>
-            </div>
-          ))}
-        </div>
+      <Block id="escenarios" title="Escenarios según la tasa de renovación" hint="Los tres escenarios comparten las mismas ventas nuevas, otros ingresos y obligaciones. Solo cambia la tasa de renovación.">
+        <Compare label="Escenarios según la tasa de renovación" heads={scenarios.map((x) => x.label)} rows={table} />
         <p className="mt-3 text-sm text-gray-600">“Actual” usa la tasa medida. “Meta” es el objetivo definido por la gerencia. “Máximo teórico” supone que renuevan todos y sirve solo como límite de referencia. Un mes entre paréntesis indica cuándo se salda la deuda.</p>
+      </Block>
+
+      <Block id="altas" title="Escenarios según las altas por mes" hint={`Los tres escenarios comparten los otros ingresos y las obligaciones. Cambian las altas por mes; el promedio actual es de ${joins}.`}>
+        <Compare label="Escenarios según las altas por mes" heads={JOINS.map((n) => `${n} altas`)} rows={joinTable} />
+        <p className="mt-3 text-sm text-gray-600">“No se salda” significa que no ocurre en los {PAYOFF_YEARS} años proyectados. Después de {full(lastMonth)} no hay obligaciones cargadas: se repite su promedio mensual ({S(costAvg)}), por lo que las fechas lejanas son orientativas.</p>
       </Block>
 
       <Block id="simulador" title="Simulador" hint="Permite combinar las tres variables y ver su efecto en la deuda.">

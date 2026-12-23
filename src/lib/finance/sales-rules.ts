@@ -152,3 +152,19 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     }
   })
 }
+
+/** Años que se proyectan para buscar el mes en que se salda la deuda */
+export const PAYOFF_YEARS = 3
+
+/**
+ * Proyección larga, a PAYOFF_YEARS años: mes en que la deuda llega a cero si las ventas siguen al ritmo de `pace` (null = no ocurre en ese plazo).
+ * Los primeros meses son los mismos de projectTargets(); después de los meses cargados, las obligaciones repiten su promedio.
+ */
+export function projectPayoff(i: ProjectionInput, rate: number): { months: MonthTarget[]; paidIn: string | null } {
+  const ahead = i.months.slice(1)
+  const usual = ahead.reduce((s, m) => s + (i.obligations[m] ?? 0), 0) / Math.max(1, ahead.length)
+  const months = Array.from({ length: PAYOFF_YEARS * 12 + 1 }, (_, k) => addMonths(i.months[0], k))
+  const obligations = Object.fromEntries(months.map((m) => [m, i.months.includes(m) ? i.obligations[m] ?? 0 : usual]))
+  const t = projectTargets({ ...i, months, obligations }, rate)
+  return { months: t, paidIn: t.find((x) => x.paceDebt === 0)?.month ?? null }
+}
