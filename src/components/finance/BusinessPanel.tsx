@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
 import { PAYOFF_YEARS, projectPayoff, projectTargets } from "@/lib/finance/sales-rules"
+import CashFlowBlock from "./CashFlowBlock"
 import BoardSummary, { type Decision, type Signal } from "./BoardSummary"
 import MonthStatus from "./MonthStatus"
 import PanelLink, { PanelEmbedded } from "./PanelLink"
@@ -171,9 +172,10 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
   const even = useMemo(() => evenFor(rate), [rate, data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Escenarios por altas: con la tasa meta, la real y una intermedia
+  const paceFor = (n: number) => (normal ? (n * P.pace) / normal : n * P.ticket)
   const joinRates = [...new Set([goals.retention, Math.round((real + goals.retention) / 2), real])].sort((a, b) => b - a)
   const byJoins = useMemo(() => JOINS.map((n) => {
-    const pace = normal ? (n * P.pace) / normal : n * P.ticket
+    const pace = paceFor(n)
     return { n, pace, runs: joinRates.map((r) => projectPayoff({ ...P, pace, goals }, r / 100)) }
   }), [data]) // eslint-disable-line react-hooks/exhaustive-deps
   const main = joinRates.indexOf(goals.retention)
@@ -258,7 +260,7 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
       </header>
 
       <nav aria-label="Secciones" className="flex flex-wrap gap-2 text-sm">
-        {[["mes", "Avance del mes"], ["meta", "Metas del mes"], ["escenarios", "Renovación"], ["altas", "Altas por mes"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
+        {[["mes", "Avance del mes"], ["meta", "Metas del mes"], ["escenarios", "Renovación"], ["altas", "Altas por mes"], ["flujo", "Flujo de caja"], ["simulador", "Simulador"], ["alumnos", "Altas y bajas"], ["dinero", "Ingresos"], ["deuda", "Deuda y gastos"], ["metodo", "Metodología"]].map(([id, l]) => <a key={id} href={`#${id}`} className="flex min-h-10 items-center whitespace-nowrap rounded-lg border border-gray-300 bg-white px-3 text-gray-800 hover:bg-gray-50">{l}</a>)}
       </nav>
 
       <BoardSummary signals={signals} decisions={decisions}
@@ -314,6 +316,12 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
       <Block id="altas" title="Escenarios según las altas por mes" hint={`Los tres escenarios comparten los otros ingresos y las obligaciones. Cambian las altas por mes; el promedio actual es de ${joins}.`}>
         <Compare label="Escenarios según las altas por mes" heads={JOINS.map((n) => `${n} altas`)} rows={joinTable} />
         <p className="mt-3 text-sm text-gray-600">“No se salda” significa que no ocurre en los {PAYOFF_YEARS} años proyectados. Después de {full(lastMonth)} no hay obligaciones cargadas: se repite su promedio mensual ({S(costAvg)}), por lo que las fechas lejanas son orientativas.</p>
+      </Block>
+
+      <Block id="flujo" title="Flujo de caja" hint={`De ${full(month)} a ${full(lastMonth)}, por concepto. Se abre con la meta de ${JOINS.at(-1)} altas y ${goals.retention} % de renovación: es un objetivo, no un pronóstico. El promedio actual es de ${joins} altas y ${real} %.`}>
+        <CashFlowBlock flow={data.flow} paceFor={paceFor} defaultRate={goals.retention} defaultJoins={JOINS.at(-1)!}
+          rates={joinRates.map((r) => ({ value: r, label: `${r} %${r === goals.retention ? " · Meta" : r === real ? " · Actual" : ""}` }))}
+          joins={[...new Set([normal, ...JOINS])].map((n) => ({ value: n, label: n === normal ? "Ritmo actual" : `${n} altas` }))} />
       </Block>
 
       <Block id="simulador" title="Simulador" hint="Permite combinar las tres variables y ver su efecto en la deuda.">

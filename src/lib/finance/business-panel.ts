@@ -5,8 +5,9 @@ import { getSamePerson } from "@/lib/app-settings"
 import { getRenewalCycles } from "./renewal-cycles"
 import { chance, monthRenewals, renewalOdds, type RenewalCycle } from "./renewal-rules"
 import { getRenewalProjection } from "./renewals"
-import { getSalesBoard } from "./sales-goals"
+import { getSalesBoard, planLine, shares } from "./sales-goals"
 import { addMonths } from "./sales-rules"
+import { payRank, type Bill, type CashFlowInput } from "./cash-flow"
 
 // Panel del negocio (solo ADMIN): deuda, cuánto falta vender, quién entró y quién se fue, y en qué se gasta.
 // Usa los mismos cálculos que Objetivos de ventas y Renovaciones; aquí solo se agregan las personas y el detalle de los pagos.
@@ -22,7 +23,8 @@ const groupOf = (concept: string) => GROUPS.find(([, r]) => r.test(concept))?.[0
 
 export type PanelPerson = { clientId: string; name: string; plan: string; date: string; amount: number; note: string | null; /** Hoy: sigue con plan, le toca renovar o ya no está */ now?: "active" | "due" | "gone" }
 
-export async function getBusinessPanel() {
+/** `hidePayroll`: junta sueldos y comisiones en un solo concepto (para Fortia Chats, que no usa la sesión de la app). */
+export async function getBusinessPanel({ hidePayroll = false } = {}) {
   const today = todayYmd(), month = today.slice(0, 7)
   const next = addMonths(month, 1)
   const [board, { cycles, rate }, current, balancesNow, balancesNext, incomes, expenses] = await Promise.all([
@@ -125,8 +127,25 @@ export async function getBusinessPanel() {
   const costs = new Map<string, number>()
   for (const e of rows.filter((e) => e.ym === board.focus)) costs.set(groupOf(e.concept), (costs.get(groupOf(e.concept)) ?? 0) + e.pen)
 
+  // ── Flujo de caja por concepto
+  const concept = (c: string) => (hidePayroll && /sueldo|comisi|evalu/i.test(c) ? "Sueldos y comisiones del equipo" : c)
+  const bills = new Map<string, Bill>()
+  for (const e of rows.filter((e) => e.ym > month && board.projection.months.includes(e.ym))) {
+    const b = bills.get(concept(e.concept)) ?? { concept: concept(e.concept), group: groupOf(e.concept), byMonth: {} }
+    b.byMonth[e.ym] = (b.byMonth[e.ym] ?? 0) + e.pen
+    bills.set(b.concept, b)
+  }
+  // Reparto de la venta nueva por tipo de plan: lo que pagaron al entrar los alumnos de los últimos 120 días
+  const newest = [...joined.values()].filter((p) => p.date >= addDaysYmd(today, -120))
+  const flow: CashFlowInput = {
+    projection: board.projection, salesShare: newest.length ? shares(newest.map((p) => ({ label: planLine(p.plan), pen: p.amount }))) : [{ label: "Todos los planes", share: 1 }], otherShare: board.otherShare,
+    bills: [...bills.values()].sort((a, b) => Object.values(b.byMonth)[0] - Object.values(a.byMonth)[0]),
+    owed: rows.filter((e) => e.ym <= month && e.status !== "PAGADO").map((e) => ({ concept: concept(e.concept), month: e.ym, pen: e.pen, rank: payRank(e.concept) }))
+      .sort((a, b) => a.rank - b.rank || a.month.localeCompare(b.month) || a.concept.localeCompare(b.concept)),
+  }
+
   return {
-    today, month, status, used, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
+    flow, today, month, status, used, focus: board.focus, goals: board.goals, projection: board.projection, realRate: board.realRate, settledCount: board.settledCount, cash: board.cash,
     history: board.history, base: board.base, arrearsByMonth: board.arrearsByMonth, trials: board.trials.recent, trialsFrom: addDaysYmd(today, -90),
     people, stay: { joined: cohort.length, still: cohort.filter((p) => p.now !== "gone").length },
     owed: [...owed.values()].map((o) => ({ ...o, pen: Math.round(o.pen) })).sort((a, b) => b.pen - a.pen),
