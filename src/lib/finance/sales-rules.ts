@@ -51,6 +51,24 @@ function roll(into: Map<string, number>, plan: OpenPlan, rate: number, firstMont
 /** IGV (18 %) incluido en el precio */
 export const VAT_IN_PRICE = 18 / 118
 
+/** Con menos conceptos que esto, el mes no tiene todas sus obligaciones cargadas. */
+export const MIN_CONCEPTS = 15
+
+/**
+ * Completa los meses futuros sin obligaciones cargadas con las de tres meses antes (así entran los arbitrios, que son trimestrales).
+ * Lo que ya esté cargado en ese mes se respeta. Devuelve solo las filas estimadas; no se guarda nada.
+ */
+export function estimateBills<T extends { concept: string; ym: string }>(rows: T[], months: string[]): T[] {
+  const added: T[] = []
+  for (const m of months) {
+    const own = rows.filter((r) => r.ym === m)
+    if (own.length >= MIN_CONCEPTS) continue
+    const from = addMonths(m, -3), names = new Set(own.map((r) => r.concept))
+    added.push(...[...rows, ...added].filter((r) => r.ym === from && !names.has(r.concept)).map((r) => ({ ...r, ym: m })))
+  }
+  return added
+}
+
 /** Lo que se espera cobrar por mes si los planes vigentes se renuevan a la tasa `rate` */
 export function renewalsByMonth(i: Pick<ProjectionInput, "months" | "realRate">, plans: OpenPlan[], rate: number) {
   const into = new Map<string, number>()

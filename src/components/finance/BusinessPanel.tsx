@@ -315,10 +315,10 @@ export default function BusinessPanel({ data, embedded = false }: { data: Busine
 
       <Block id="altas" title="Escenarios según las altas por mes" hint={`Los tres escenarios comparten los otros ingresos y las obligaciones. Cambian las altas por mes; el promedio actual es de ${joins}.`}>
         <Compare label="Escenarios según las altas por mes" heads={JOINS.map((n) => `${n} altas`)} rows={joinTable} />
-        <p className="mt-3 text-sm text-gray-600">“No se salda” significa que no ocurre en los {PAYOFF_YEARS} años proyectados. Después de {full(lastMonth)} no hay obligaciones cargadas: se repite su promedio mensual ({S(costAvg)}), por lo que las fechas lejanas son orientativas.</p>
+        <p className="mt-3 text-sm text-gray-600">“No se salda” significa que no ocurre en los {PAYOFF_YEARS} años proyectados. Después de {full(lastMonth)} se usa el promedio mensual de las obligaciones ({S(costAvg)}), por lo que las fechas lejanas son orientativas.</p>
       </Block>
 
-      <Block id="flujo" title="Flujo de caja" hint={`De ${full(month)} a ${full(lastMonth)}, por concepto. Se abre con la meta de ${JOINS.at(-1)} altas y ${goals.retention} % de renovación: es un objetivo, no un pronóstico. El promedio actual es de ${joins} altas y ${real} %.`}>
+      <Block id="flujo" title="Flujo de caja" hint={`De ${full(month)} a ${full(data.flow.projection.months.at(-1)!)}, por concepto. Se abre con la meta de ${JOINS.at(-1)} altas y ${goals.retention} % de renovación: es un objetivo, no un pronóstico. El promedio actual es de ${joins} altas y ${real} %.`}>
         <CashFlowBlock flow={data.flow} paceFor={paceFor} defaultRate={goals.retention} defaultJoins={JOINS.at(-1)!}
           rates={joinRates.map((r) => ({ value: r, label: `${r} %${r === goals.retention ? " · Meta" : r === real ? " · Actual" : ""}` }))}
           joins={[...new Set([normal, ...JOINS])].map((n) => ({ value: n, label: n === normal ? "Ritmo actual" : `${n} altas` }))} />

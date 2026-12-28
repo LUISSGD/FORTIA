@@ -7,6 +7,8 @@ export type OwedBill = { concept: string; month: string; pen: number }
 export type CashFlowInput = {
   projection: ProjectionInput
   bills: Bill[]
+  /** Meses sin obligaciones cargadas: sus montos son estimados */
+  estimated: string[]
   /** Pendiente de este mes y de los anteriores, ya en orden de pago */
   owed: OwedBill[]
   /** Reparto de la venta nueva por tipo de plan y de los otros ingresos por categoría (suman 1) */
