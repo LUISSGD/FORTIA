@@ -130,6 +130,27 @@ export function chance(c: RenewalCycle, odds: RenewalOdds, today: string) {
   return c.promise && c.promise >= today ? PROMISE_RATE : oddsFor(odds, c.daysSinceEnd)
 }
 
+/** Primer mes con todos sus vencimientos registrados: antes no se compara. */
+export const FIRST_FULL_MONTH = "2026-09"
+export const shiftMonth = (ym: string, n: number) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7)
+
+/**
+ * Avance de un mes: de todos los planes que vencen en él, qué % ya renovó. `byDay` = cuánto llevaba ese mes en el mismo día
+ * de hoy (para comparar el mes en curso con los anteriores); `likely` = cierre probable según `renewalOdds()`.
+ */
+export function renewalProgress(cycles: RenewalCycle[], odds: RenewalOdds, today: string, month: string) {
+  const list = cycles.filter((c) => c.end.startsWith(month) && (c.amountPen > 0 || c.next))
+  const s = renewalSummary(list)
+  const of = (n: number) => (s.count ? Math.round((n / s.count) * 100) : 0)
+  const cut = `${month}-${today.slice(8, 10)}`
+  return {
+    month, count: s.count, renewed: s.renewed, pending: s.pending, lost: s.lost, overdue: s.overdue, pendingPen: s.pendingPen, lostPen: s.lostPen,
+    pct: of(s.renewed), best: of(s.renewed + s.pending),
+    byDay: of(list.filter((c) => c.next && c.next.paidOn <= cut).length),
+    likely: of(s.renewed + list.reduce((t, c) => t + chance(c, odds, today) / 100, 0)),
+  }
+}
+
 export const TALK_DAYS = 10
 /** Si lo está pensando, o ya se le escribió, se vuelve a preguntar a los 3 días. */
 export const TALK_AGAIN_DAYS = 3

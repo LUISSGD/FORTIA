@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { trainerStyle } from "@/lib/trainers"
 import { Btn, api } from "@/components/coaching/kit"
 import { LaterModal, NoRenewModal } from "./RenewalAnswer"
+import RenewalProgress from "./RenewalProgress"
 import AddPaymentDialog from "@/components/clients/AddPaymentDialog"
 import { monthRenewals, PROMISE_RATE, type MonthGroup, type MonthRow, type RenewalCycle, type RenewalOdds } from "@/lib/finance/renewal-rules"
 
@@ -49,7 +50,6 @@ export default function RenewalsMonth({ cycles, today, odds, goal, plans, messag
   const g = Object.fromEntries(m.groups.map((x) => [x.group, x])) as Record<MonthGroup, (typeof m.groups)[number]>
   const away = m.rows.filter((r) => r.elsewhere).length
   const total = m.rows.length, still = g.open.n + g.later.n
-  const needed = Math.max(0, Math.ceil((total * goal) / 100) - g.renewed.n)
   const reasons = Object.entries(m.rows.filter((r) => r.group === "no" && r.skipReason).reduce<Record<string, number>>((o, r) => ({ ...o, [r.skipReason!]: (o[r.skipReason!] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
 
   async function save(r: MonthRow, body: object, ok: string) {
@@ -115,7 +115,9 @@ export default function RenewalsMonth({ cycles, today, odds, goal, plans, messag
         </div>
       </div>
 
-      <section className="rounded-xl border border-gray-900 bg-white p-4">
+      <RenewalProgress cycles={trainer ? cycles.filter((c) => c.trainer === trainer) : cycles} odds={odds} today={today} month={month} goal={goal} trainers={trainer ? null : trainers} />
+
+      <section className="rounded-xl border border-gray-200 bg-white p-4">
         <p className="text-sm font-semibold text-gray-600">{month < now ? "Se cobró por renovaciones" : "Lo más probable que se cobre por renovaciones"}</p>
         <p className="text-3xl font-bold tabular-nums text-gray-900">{S(m.expected)}</p>
         {month >= now && <p className="text-sm text-gray-600">Si renuevan todos los que faltan, serían {S(m.best)}.</p>}
@@ -134,7 +136,6 @@ export default function RenewalsMonth({ cycles, today, odds, goal, plans, messag
         </div>
         {still > 0 && (
           <p className="mt-3 text-sm text-gray-700">
-            {needed === 0 ? <>La meta de {goal}% ya está cumplida.</> : needed <= still ? <>Para llegar a la meta de {goal}% deben renovar <b>{needed} de los {still} que faltan</b>.</> : <>Aunque renueven los {still} que faltan, este mes no se llega a la meta de {goal}%.</>}{" "}
             De 100 alumnos renuevan {odds.upcoming} si se les cobra antes de vencer, y solo {odds.week2} cuando ya pasó una semana.
           </p>
         )}
