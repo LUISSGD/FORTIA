@@ -134,6 +134,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   según los días vencido; no renueva = 0. Ventas (`OpenPlan.first`) y el Plan del mes usan las mismas probabilidades. Se guarda con `POST /api/finances/renewals` en los
   mismos registros de Cobranza (`FollowUp` PROMISED/SENT/DISMISSED y `RenewalProjectionSkip.reason`), enlazados por `RenewalCycle.track`. Una promesa vigente
   mantiene abierto el plan aunque pasen 30 días o esté en stand-by. En la última membresía manda `Client.membershipEnd` si es posterior (extensiones).
+- **Avance del mes** (`RenewalProgress.tsx`, arriba en Renovaciones; cálculo puro `renewalProgress()`): renovados ÷ todos los que vencen en el mes (incluye los que faltan; no es la tasa de
+  `renewalSummary()`, que solo cuenta los resueltos), contra la meta, cierre probable, meses anteriores con lo que llevaban al mismo día y por entrenador. Compara desde `FIRST_FULL_MONTH`.
 - **Hablar antes de que venzan** (bloque de Hoy, `RenewalTalks.tsx`; reglas en `renewalTalks()`, datos en `getRenewalTalks()`): a mitad del plan (planes de 20 días o más) se pregunta
   cómo le va: contento, o algo por corregir con nota, que sigue saliendo hasta marcarlo resuelto. Con 10 días o menos, si continúa: sí (fecha), lo está pensando (vuelve a
   los 3 días, igual que si ya se le escribió) o no (motivo). Se guarda en `FollowUp` con `step` MID (GOOD/ISSUE, `note`) y TEN (TALKED), que Cobranza y el bot no toman en cuenta.
