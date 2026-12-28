@@ -58,6 +58,8 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
     setDraft(digits)
     setIncome(Number(digits) > 0 ? Math.min(MAX_INCOME, Number(digits)) : null)
   }
+  // El primer mes de la tabla es solo lo que falta: aquí va el mes completo, para que no se lea como todo lo que ingresó
+  const got = flow.projection.received, collected = got.newSales + got.renewals + got.other
   const cards = [
     { label: "Resultado mensual promedio", value: `${result < -0.5 ? "−" : ""}S/ ${N(Math.abs(result))}`, hint: "Ingresos menos obligaciones e IGV adicional", bad: result < -0.5 },
     { label: `Deuda a ${short(last)}`, value: `S/ ${Math.round(f.netDebt.at(-1)!).toLocaleString("en-US")}`, hint: `Parte de S/ ${N(f.netDebt[0])} en ${short(f.months[0])}`, bad: f.netDebt.at(-1)! > f.netDebt[0] },
@@ -124,6 +126,9 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
           </div>
         ))}
       </dl>
+      <p className="mt-4 rounded-lg bg-blue-50 px-3 py-2 text-sm text-gray-900">
+        <b>{short(f.months[0])}:</b> ya ingresaron <b>S/ {N(collected)}</b> y falta cobrar cerca de <b>S/ {N(f.incomeTotal[0])}</b>. El mes cerraría en <b>S/ {N(collected + f.incomeTotal[0])}</b>. La tabla solo muestra lo que falta cobrar, porque lo que ya ingresó está en la caja o se usó para pagar.
+      </p>
       <div className="mt-3 flex items-center justify-between gap-3">
         <p className="text-sm text-gray-600">Montos en soles</p>
         <button type="button" onClick={() => setOpen(all ? [] : groups)} className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50">{all ? "Ocultar detalle" : "Ver todos los conceptos"}</button>
@@ -132,7 +137,7 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
         <table className="w-full border-collapse text-sm" style={{ minWidth: 150 + (f.months.length + 1) * 62 }}>
           <thead><tr className="border-b-2 border-gray-900 text-gray-900">
             <th scope="col" className={cn(sticky, "w-36 min-w-36 bg-white font-bold md:w-48 md:min-w-48")}>Concepto</th>
-            {f.months.map((m, k) => <th key={m} scope="col" className={cn(cellCls, "font-bold")}>{short(m)}{k === 0 && "*"}{flow.estimated.includes(m) && <sup className="font-normal">e</sup>}</th>)}
+            {f.months.map((m, k) => <th key={m} scope="col" className={cn(cellCls, "font-bold")}>{short(m)}{k === 0 && <>*<span className="block text-xs font-normal text-gray-600">por cobrar</span></>}{flow.estimated.includes(m) && <sup className="font-normal">e</sup>}</th>)}
             <th scope="col" className={cn(cellCls, "font-bold")}>Total</th>
           </tr></thead>
           <tbody>
