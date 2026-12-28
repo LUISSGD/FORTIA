@@ -28,7 +28,7 @@ export async function getRenewalCycles() {
       payments: {
         where: { method: { not: "EXTENSION" } },
         orderBy: { paidAt: "asc" },
-        select: { id: true, amount: true, concept: true, paidAt: true, periodStart: true, periodEnd: true, balanceDue: true, incomeId: true, income: { select: { category: true, currency: true } } },
+        select: { id: true, amount: true, concept: true, paidAt: true, periodStart: true, periodEnd: true, balanceDue: true, balancePaidAt: true, incomeId: true, income: { select: { category: true, currency: true } } },
       },
       trainingPlans: {
         select: {
