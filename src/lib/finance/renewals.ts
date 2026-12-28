@@ -7,7 +7,7 @@ import { calendarYmd } from "@/lib/calendar"
 // Proyección de renovaciones del mes: clientes cuya membresía vence en el mes y lo que pagaron la última vez.
 // La usan la pantalla Proyección y el Plan del mes.
 
-export type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; incomeId: string | null; income: { category: string; currency?: string } | null }
+export type Pay = { amount: number; concept: string | null; paidAt: Date; balanceDue: number | null; balancePaidAt: Date | null; incomeId: string | null; income: { category: string; currency?: string } | null }
 export type Currency = "PEN" | "USD"
 const cur = (c: string | null | undefined): Currency => (c === "USD" ? "USD" : "PEN")
 /** Tipo de cambio del mes (el del Plan del mes) para sumar en soles lo que se cobra en dólares. */
@@ -15,12 +15,16 @@ export async function monthRate(yearMonth: string) {
   return (await prisma.cashPlan.findUnique({ where: { yearMonth }, select: { exchangeRate: true } }))?.exchangeRate ?? 3.45
 }
 
-/** Total de un pago, contando los saldos ("Saldo — …") ya pagados y el saldo que aún falta. */
+/**
+ * Total de un pago, contando los saldos ("Saldo — …") ya pagados y el saldo que aún falta.
+ * Al completarse, `balanceDue` conserva el monto (solo se marca `balancePaidAt`): ya está en los saldos y no se suma otra vez.
+ */
 export function paymentTotal(p: Pay, all: Pay[]) {
   const saldos = all
     .filter((x) => x !== p && x.paidAt >= p.paidAt && /^Saldo( \(parcial\))? — /.test(x.concept ?? "") && x.concept!.endsWith(p.concept ?? "\u0000"))
     .reduce((s, x) => s + x.amount, 0)
-  return Math.round((p.amount + saldos + (p.balanceDue ?? 0)) * 100) / 100
+  const due = p.balanceDue ?? 0
+  return Math.round((p.amount + (p.balancePaidAt ? Math.max(saldos, due) : saldos + due)) * 100) / 100
 }
 
 export function parseYearMonth(month: string | null): { monthStart: Date; monthEnd: Date; yearMonth: string } {
@@ -94,7 +98,7 @@ export const RENEWAL_SELECT = {
   payments: {
     where: { method: { not: "EXTENSION" } },
     orderBy: { paidAt: "desc" as const }, take: 30,
-    select: { amount: true, concept: true, paidAt: true, balanceDue: true, incomeId: true, income: { select: { category: true, currency: true } } },
+    select: { amount: true, concept: true, paidAt: true, balanceDue: true, balancePaidAt: true, incomeId: true, income: { select: { category: true, currency: true } } },
   },
 }
 
