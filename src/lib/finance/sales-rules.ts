@@ -89,6 +89,8 @@ export type ProjectionInput = {
   received: { newSales: number; renewals: number; other: number }
   /** Venta nueva de un mes normal (al ritmo actual) */
   pace: number
+  /** Ingreso total fijo desde el próximo mes. Si se da, la venta nueva es lo que falte para llegar a ese monto (reemplaza a `pace`) */
+  income?: number
   ticket: number
   /** Tasa real de renovación (0 a 1): con ella se midieron las probabilidades de cada plan */
   realRate: number
@@ -127,6 +129,8 @@ export type MonthTarget = {
   goalDebt: number
   /** Si las ventas siguen como hasta ahora */
   paceIncome: number
+  /** Venta nueva del mes en esa proyección */
+  paceSales: number
   /** IGV de lo cobrado el mes anterior por encima de un mes normal (no está en las obligaciones cargadas) */
   extraVat: number
   paceResult: number
@@ -163,8 +167,10 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     const newClients = Math.ceil(newSales / Math.max(1, i.ticket))
     const trials = Math.ceil(newClients / (i.goals.conversion / 100))
 
-    const paceNew = now ? i.received.newSales + (closing ? 0 : i.pace * left) : i.pace
-    const paceIncome = fixed + (fromPace.get(month) ?? 0) + other + paceNew
+    const before = fixed + (fromPace.get(month) ?? 0) + other
+    const fixedIncome = now ? undefined : i.income
+    const paceNew = now ? i.received.newSales + (closing ? 0 : i.pace * left) : fixedIncome === undefined ? i.pace : Math.max(0, fixedIncome - before)
+    const paceIncome = fixedIncome ?? before + paceNew
     if (!now) cohort(fromPace, month, paceNew)
     const extraVat = now ? 0 : Math.max(0, lastIncome - i.usualIncome) * VAT_IN_PRICE
     const paceResult = paceIncome - obligations - extraVat
@@ -182,7 +188,7 @@ export function projectTargets(i: ProjectionInput, rate: number): MonthTarget[] 
     return {
       month, obligations: r(obligations), needed: r(needed), renewals: r(renewals), other: r(other), newSales: r(newSales), newClients, trials,
       trialsToBook: Math.ceil(trials / Math.max(0.2, i.showUp)), catchUp: r(catchUp), totalClients, goalDebt: r(goalDebt),
-      paceIncome: r(paceIncome), extraVat: r(extraVat), paceResult: r(paceResult), paceDebt: r(debt),
+      paceIncome: r(paceIncome), paceSales: r(paceNew), extraVat: r(extraVat), paceResult: r(paceResult), paceDebt: r(debt),
     }
   })
 }

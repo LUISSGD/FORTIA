@@ -29,6 +29,10 @@ export type CashFlow = {
   /** Saldos pendientes al cierre y deuda neta (saldos − caja) */
   pending: number[]
   netDebt: number[]
+  /** Venta nueva de cada mes */
+  sales: number[]
+  /** Meses en que el ingreso fijo es menor que las renovaciones y otros ingresos esperados: se supone que se cobra menos */
+  capped: string[]
 }
 
 // Orden de pago propuesto: equipo, tributos, servicios, alquiler, detracciones, edificio y el resto
@@ -41,25 +45,31 @@ const group = (label: string, rows: FlowRow[], n: number): FlowGroup => {
   return { label, rows: used, cells: add(used, n) }
 }
 
-/** `rate`: renovación (0 a 1). `pace`: venta nueva al mes desde el próximo mes. El primer mes es solo lo que falta cobrar y pagar. */
-export function buildCashFlow(input: CashFlowInput, rate: number, pace: number): CashFlow {
-  const P = { ...input.projection, pace }
+/**
+ * `rate`: renovación (0 a 1). `pace`: venta nueva al mes desde el próximo mes. El primer mes es solo lo que falta cobrar y pagar.
+ * `fixedIncome`: ingreso total de cada mes desde el próximo; la venta nueva pasa a ser lo que falte para llegar a ese monto.
+ */
+export function buildCashFlow(input: CashFlowInput, rate: number, pace: number, fixedIncome?: number): CashFlow {
+  const P = { ...input.projection, pace, income: fixedIncome }
   const { months, received } = P
   const n = months.length
   const t = projectTargets(P, rate)
   const kinds = [...new Set(P.plans.map((p) => p.line ?? "Otros planes"))].sort()
 
   // ── Ingresos
+  const all = renewalsByMonth(P, P.plans, rate)
+  // Con un ingreso fijo menor que lo esperado, se recortan primero las renovaciones y luego los otros ingresos
+  const otherNext = Math.min(P.otherAvg, fixedIncome ?? P.otherAvg)
+  const cut = months.map((m, k) => (k && fixedIncome !== undefined ? Math.min(1, (fixedIncome - otherNext) / Math.max(1, all.get(m) ?? 0)) : 1))
   const current = kinds.map((label) => {
     const plans = P.plans.filter((p) => (p.line ?? "Otros planes") === label)
     // Lo que falta de este mes va a la probabilidad real, igual que la deuda de cierre
     const real = renewalsByMonth(P, plans, P.realRate), next = renewalsByMonth(P, plans, rate)
-    return { label, cells: months.map((m, k) => (k ? next : real).get(m) ?? 0) }
+    return { label, cells: months.map((m, k) => ((k ? next : real).get(m) ?? 0) * cut[k]) }
   })
-  const all = renewalsByMonth(P, P.plans, rate)
-  const sales = months.map((_, k) => (k ? pace : Math.max(0, t[0].paceIncome - (all.get(months[0]) ?? 0) - received.renewals - received.newSales - t[0].other)))
-  const again = months.map((m, k) => (k ? Math.max(0, t[k].paceIncome - (all.get(m) ?? 0) - t[k].other - pace) : 0))
-  const other = months.map((_, k) => (k ? P.otherAvg : Math.max(0, t[0].other - received.other - (P.balances ?? 0))))
+  const sales = months.map((_, k) => (k ? (fixedIncome === undefined ? pace : t[k].paceSales) : Math.max(0, t[0].paceIncome - (all.get(months[0]) ?? 0) - received.renewals - received.newSales - t[0].other)))
+  const again = months.map((m, k) => (k ? Math.max(0, t[k].paceIncome - (all.get(m) ?? 0) * cut[k] - otherNext - sales[k]) : 0))
+  const other = months.map((_, k) => (k ? otherNext : Math.max(0, t[0].other - received.other - (P.balances ?? 0))))
   const income = [
     group("Renovaciones de alumnos actuales", current, n),
     group("Altas nuevas", input.salesShare.map((s) => ({ label: s.label, cells: sales.map((v) => v * s.share) })), n),
@@ -96,5 +106,6 @@ export function buildCashFlow(input: CashFlowInput, rate: number, pace: number):
     months, opening, income, incomeTotal, bills, billsTotal, result,
     paid: group("Pago de saldos pendientes", [...paidBy].map(([label, cells]) => ({ label, cells })), n),
     closing, pending, netDebt: pending.map((v, k) => Math.max(0, v - closing[k])),
+    sales, capped: fixedIncome === undefined ? [] : months.filter((_, k) => k && t[k].paceSales === 0),
   }
 }

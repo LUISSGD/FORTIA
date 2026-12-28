@@ -5,12 +5,14 @@ import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { buildCashFlow, type CashFlowInput, type FlowGroup } from "@/lib/finance/cash-flow"
 
-// Flujo de caja del Panel del negocio: todos los conceptos, mes a mes, para la meta de altas y renovación que se elija.
+// Flujo de caja del Panel del negocio: todos los conceptos, mes a mes, para la meta de altas y renovación que se elija,
+// o para un ingreso mensual fijo: entonces las altas son las que hagan falta para llegar a ese monto.
 
 const N = (n: number) => (Math.round(n) === 0 ? "–" : `${Math.round(n) < 0 ? "−" : ""}${Math.abs(Math.round(n)).toLocaleString("en-US")}`)
 const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"]
 const short = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`
+const STEP = 1000, MAX_INCOME = 500000
 const cellCls = "px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap"
 const sticky = "sticky left-0 z-10 px-2 py-1.5 text-left"
 
@@ -38,11 +40,30 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
   const [rate, setRate] = useState(defaultRate)
   const [n, setN] = useState(defaultJoins)
   const [open, setOpen] = useState<string[]>([])
-  const f = useMemo(() => buildCashFlow(flow, rate / 100, paceFor(n)), [flow, rate, n]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [income, setIncome] = useState<number | null>(null)
+  const [draft, setDraft] = useState<string | null>(null)
+  const f = useMemo(() => buildCashFlow(flow, rate / 100, paceFor(n), income ?? undefined), [flow, rate, n, income]) // eslint-disable-line react-hooks/exhaustive-deps
   const groups = [...f.income, ...f.bills, f.paid].map((g) => g.label)
   const all = groups.every((g) => open.includes(g))
   const span = f.months.length + 1
   const paidIn = f.months.find((_, k) => Math.round(f.netDebt[k]) === 0)
+  const ahead = f.months.length - 1, last = f.months.at(-1)!
+  const average = (xs: number[]) => total(xs.slice(1)) / Math.max(1, ahead)
+  const shown = income ?? Math.round(average(f.incomeTotal))
+  const joined = f.sales.slice(1).map((v) => v / Math.max(1, paceFor(1)))
+  const result = average(f.result)
+  const change = (v: number) => { setDraft(null); setIncome(Math.min(MAX_INCOME, Math.max(STEP, v))) }
+  const type = (text: string) => {
+    const digits = text.replace(/\D/g, "").slice(0, 6)
+    setDraft(digits)
+    setIncome(Number(digits) > 0 ? Math.min(MAX_INCOME, Number(digits)) : null)
+  }
+  const cards = [
+    { label: "Resultado mensual promedio", value: `${result < -0.5 ? "−" : ""}S/ ${N(Math.abs(result))}`, hint: "Ingresos menos obligaciones e IGV adicional", bad: result < -0.5 },
+    { label: `Deuda a ${short(last)}`, value: `S/ ${Math.round(f.netDebt.at(-1)!).toLocaleString("en-US")}`, hint: `Parte de S/ ${N(f.netDebt[0])} en ${short(f.months[0])}`, bad: f.netDebt.at(-1)! > f.netDebt[0] },
+    { label: "Deuda saldada en", value: paidIn ? short(paidIn) : "No se salda", hint: paidIn ? `Caja a ${short(last)}: S/ ${N(f.closing.at(-1)!)}` : "En este período", bad: !paidIn },
+    { label: income === null ? "Altas por mes" : "Altas necesarias por mes", value: average(f.sales) / Math.max(1, paceFor(1)) < 0.05 ? "0" : (joined.reduce((a, b) => a + b, 0) / Math.max(1, ahead)).toFixed(income === null ? 0 : 1), hint: income === null ? `Con ${rate} % de renovación` : `Entre ${Math.floor(Math.min(...joined))} y ${Math.ceil(Math.max(...joined))} según el mes, con ${rate} % de renovación`, bad: false },
+  ]
 
   const renderGroup = (g: FlowGroup) => {
     const on = open.includes(g.label)
@@ -60,7 +81,7 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
       </Fragment>
     )
   }
-  const pills = (label: string, value: number, set: (v: number) => void, options: { value: number; label: string }[]) => (
+  const pills = (label: string, value: number | null, set: (v: number) => void, options: { value: number; label: string }[]) => (
     <div>
       <p className="mb-1.5 text-sm font-medium text-gray-800">{label}</p>
       <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
@@ -72,13 +93,37 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
 
   return (
     <>
-      <div className="grid gap-3 md:grid-cols-2">
-        {pills("Altas por mes", n, setN, joins)}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-[5fr_4fr_4fr]">
+        {pills("Altas por mes", income === null ? n : null, (v) => { setN(v); setIncome(null); setDraft(null) }, joins)}
         {pills("Tasa de renovación", rate, setRate, rates)}
+        <div>
+          <label htmlFor="flow-income" className="mb-1.5 block text-sm font-medium text-gray-800">Ingreso total al mes</label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" aria-label="Bajar S/ 1,000" onClick={() => change((Math.ceil(shown / STEP) - 1) * STEP)} className="size-11 rounded-lg border border-gray-300 bg-white text-lg font-medium text-gray-800 hover:bg-gray-50">−</button>
+            <div className={cn("flex h-11 items-center gap-1.5 rounded-lg border px-3 focus-within:ring-2 focus-within:ring-[#0f1f3d]", income === null ? "border-gray-300" : "border-[#0f1f3d] ring-1 ring-[#0f1f3d]")}>
+              <span className="text-sm text-gray-600">S/</span>
+              <input id="flow-income" inputMode="numeric" autoComplete="off" value={draft === null ? shown.toLocaleString("en-US") : draft && Number(draft).toLocaleString("en-US")}
+                onFocus={(e) => e.currentTarget.select()} onChange={(e) => type(e.target.value)} onBlur={() => setDraft(null)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }}
+                className="w-20 bg-transparent text-base font-semibold tabular-nums text-gray-900 outline-none" />
+            </div>
+            <button type="button" aria-label="Subir S/ 1,000" onClick={() => change((Math.floor(shown / STEP) + 1) * STEP)} className="size-11 rounded-lg border border-gray-300 bg-white text-lg font-medium text-gray-800 hover:bg-gray-50">+</button>
+          </div>
+        </div>
       </div>
-      <p className="mt-4 text-[15px] text-gray-900" aria-live="polite">
-        {paidIn ? <>La deuda se salda en <b>{short(paidIn)}</b> y el período cierra con <b>S/ {N(f.closing.at(-1)!)}</b> en caja.</> : <>La deuda no se salda en este período: quedaría en <b className="text-red-700">S/ {N(f.netDebt.at(-1)!)}</b>.</>}
+      <p className="mt-2 text-sm text-gray-600">
+        {income === null ? <>El ingreso es el promedio de {short(f.months[1])} a {short(last)} con esas altas y esa renovación. Puede cambiarse para ver otro escenario.</>
+          : <>Cada mes desde {short(f.months[1])} ingresan S/ {N(income)}. Las renovaciones siguen la tasa elegida y las altas completan el monto. <button type="button" onClick={() => { setIncome(null); setDraft(null) }} className="font-medium text-gray-900 underline">Volver a las altas por mes</button></>}
       </p>
+      {f.capped.length > 0 && <p className="mt-2 text-sm text-amber-800">En {f.capped.length === ahead ? "todos los meses" : f.capped.map(short).join(", ")} el monto no supera lo que ya se espera de renovaciones y otros ingresos: no harían falta altas.</p>}
+      <dl className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-live="polite">
+        {cards.map((c) => (
+          <div key={c.label} className="rounded-xl bg-gray-50 p-3">
+            <dt className="text-sm text-gray-700">{c.label}</dt>
+            <dd className={cn("text-xl font-bold tabular-nums", c.bad ? "text-red-700" : "text-gray-900")}>{c.value}</dd>
+            <dd className="text-xs text-gray-600">{c.hint}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="mt-3 flex items-center justify-between gap-3">
         <p className="text-sm text-gray-600">Montos en soles</p>
         <button type="button" onClick={() => setOpen(all ? [] : groups)} className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50">{all ? "Ocultar detalle" : "Ver todos los conceptos"}</button>
