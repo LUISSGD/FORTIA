@@ -11,7 +11,7 @@ const N = (n: number) => (Math.round(n) === 0 ? "–" : `${Math.round(n) < 0 ? "
 const total = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"]
 const short = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`
-const cellCls = "px-2 py-1.5 text-right tabular-nums whitespace-nowrap"
+const cellCls = "px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap"
 const sticky = "sticky left-0 z-10 px-2 py-1.5 text-left"
 
 function Line({ label, cells, sum, tone, bad }: { label: string; cells: number[]; sum: number | null; tone?: "total" | "sub"; bad?: boolean }) {
@@ -84,10 +84,10 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
         <button type="button" onClick={() => setOpen(all ? [] : groups)} className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50">{all ? "Ocultar detalle" : "Ver todos los conceptos"}</button>
       </div>
       <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Flujo de caja por concepto">
-        <table className="w-full min-w-[720px] border-collapse text-sm">
+        <table className="w-full border-collapse text-sm" style={{ minWidth: 150 + (f.months.length + 1) * 62 }}>
           <thead><tr className="border-b-2 border-gray-900 text-gray-900">
-            <th scope="col" className={cn(sticky, "w-36 min-w-36 bg-white font-bold md:w-64")}>Concepto</th>
-            {f.months.map((m, k) => <th key={m} scope="col" className={cn(cellCls, "font-bold")}>{short(m)}{k === 0 && "*"}</th>)}
+            <th scope="col" className={cn(sticky, "w-36 min-w-36 bg-white font-bold md:w-48 md:min-w-48")}>Concepto</th>
+            {f.months.map((m, k) => <th key={m} scope="col" className={cn(cellCls, "font-bold")}>{short(m)}{k === 0 && "*"}{flow.estimated.includes(m) && <sup className="font-normal">e</sup>}</th>)}
             <th scope="col" className={cn(cellCls, "font-bold")}>Total</th>
           </tr></thead>
           <tbody>
@@ -107,7 +107,7 @@ export default function CashFlowBlock({ flow, rates, joins, defaultRate, default
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-sm text-gray-600">* {short(f.months[0])}: solo lo que falta cobrar y pagar hasta fin de mes, a la tasa de renovación actual; sus obligaciones pendientes están en “Pago de saldos pendientes”. Los saldos se pagan en este orden: equipo, tributos, servicios, alquiler, detracciones, edificio y el resto. Es una propuesta que requiere acuerdo con cada acreedor. Una caja en rojo indica que falta financiamiento.</p>
+      <p className="mt-3 text-sm text-gray-600">* {short(f.months[0])}: solo lo que falta cobrar y pagar hasta fin de mes, a la tasa de renovación actual; sus obligaciones pendientes están en “Pago de saldos pendientes”. Los saldos se pagan en este orden: equipo, tributos, servicios, alquiler, detracciones, edificio y el resto. Es una propuesta que requiere acuerdo con cada acreedor. Una caja en rojo indica que falta financiamiento.{flow.estimated.length > 0 && <><br /><sup>e</sup> Estimado (meses sin obligaciones cargadas): se repiten las de tres meses antes. Al cargarlas en Obligaciones, reemplazan a la estimación.</>}</p>
     </>
   )
 }

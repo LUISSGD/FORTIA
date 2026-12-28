@@ -6,7 +6,7 @@ import { getRenewalCycles } from "./renewal-cycles"
 import { chance, monthRenewals, renewalOdds, type RenewalCycle } from "./renewal-rules"
 import { getRenewalProjection } from "./renewals"
 import { getSalesBoard, planLine, shares } from "./sales-goals"
-import { addMonths } from "./sales-rules"
+import { addMonths, estimateBills } from "./sales-rules"
 import { payRank, type Bill, type CashFlowInput } from "./cash-flow"
 
 // Panel del negocio (solo ADMIN): deuda, cuánto falta vender, quién entró y quién se fue, y en qué se gasta.
@@ -113,7 +113,8 @@ export async function getBusinessPanel({ hidePayroll = false } = {}) {
   })
 
   // ── Pagos: qué se debe hoy (por concepto) y en qué se va un mes normal
-  const rows = expenses.map((e) => ({ ...e, ym: `${e.year}-${String(e.month).padStart(2, "0")}`, pen: e.currency === "USD" ? e.amount * (e.exchangeRate ?? rate) : e.amount })).filter((e) => e.pen > 1)
+  const allRows = expenses.map((e) => ({ ...e, ym: `${e.year}-${String(e.month).padStart(2, "0")}`, pen: e.currency === "USD" ? e.amount * (e.exchangeRate ?? rate) : e.amount }))
+  const rows = allRows.filter((e) => e.pen > 1)
   const concept = (c: string) => (hidePayroll && /sueldo|comisi|evalu/i.test(c) ? "Sueldos y comisiones del equipo" : c)
   const owed = new Map<string, { concept: string; months: string[]; pen: number }>()
   for (const e of rows.filter((e) => e.ym <= month && e.status !== "PAGADO").sort((a, b) => a.ym.localeCompare(b.ym))) {
@@ -129,8 +130,13 @@ export async function getBusinessPanel({ hidePayroll = false } = {}) {
   for (const e of rows.filter((e) => e.ym === board.focus)) costs.set(groupOf(e.concept), (costs.get(groupOf(e.concept)) ?? 0) + e.pen)
 
   // ── Flujo de caja por concepto
+  // Llega hasta diciembre del año del próximo mes (o hasta donde llega la proyección, si es más lejos)
+  const months = [...board.projection.months]
+  while (months.at(-1)! < `${next.slice(0, 4)}-12`) months.push(addMonths(months.at(-1)!, 1))
+  const estimated = estimateBills(allRows, months.slice(1))
+  const future = [...allRows, ...estimated].filter((e) => e.pen > 1 && e.ym > month && months.includes(e.ym))
   const bills = new Map<string, Bill>()
-  for (const e of rows.filter((e) => e.ym > month && board.projection.months.includes(e.ym))) {
+  for (const e of future) {
     const b = bills.get(concept(e.concept)) ?? { concept: concept(e.concept), group: groupOf(e.concept), byMonth: {} }
     b.byMonth[e.ym] = (b.byMonth[e.ym] ?? 0) + e.pen
     bills.set(b.concept, b)
@@ -138,7 +144,9 @@ export async function getBusinessPanel({ hidePayroll = false } = {}) {
   // Reparto de la venta nueva por tipo de plan: lo que pagaron al entrar los alumnos de los últimos 120 días
   const newest = [...joined.values()].filter((p) => p.date >= addDaysYmd(today, -120))
   const flow: CashFlowInput = {
-    projection: board.projection, salesShare: newest.length ? shares(newest.map((p) => ({ label: planLine(p.plan), pen: p.amount }))) : [{ label: "Todos los planes", share: 1 }], otherShare: board.otherShare,
+    projection: { ...board.projection, months, obligations: Object.fromEntries(months.map((m, k) => [m, k ? Math.round(future.filter((e) => e.ym === m).reduce((s, e) => s + e.pen, 0)) : board.projection.obligations[m]])) },
+    estimated: months.filter((m) => estimated.some((e) => e.ym === m)),
+    salesShare: newest.length ? shares(newest.map((p) => ({ label: planLine(p.plan), pen: p.amount }))) : [{ label: "Todos los planes", share: 1 }], otherShare: board.otherShare,
     bills: [...bills.values()].sort((a, b) => Object.values(b.byMonth)[0] - Object.values(a.byMonth)[0]),
     owed: rows.filter((e) => e.ym <= month && e.status !== "PAGADO").map((e) => ({ concept: concept(e.concept), month: e.ym, pen: e.pen, rank: payRank(e.concept) }))
       .sort((a, b) => a.rank - b.rank || a.month.localeCompare(b.month) || a.concept.localeCompare(b.concept)),

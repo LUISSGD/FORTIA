@@ -7,7 +7,7 @@ import { matchTrialClient } from "@/lib/coaching/trials"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
 import { getRenewalProjection } from "./renewals"
 import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
-import { addMonths, DEFAULT_GOALS, focusMonth, GOAL_LIMITS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
+import { addMonths, DEFAULT_GOALS, estimateBills, focusMonth, GOAL_LIMITS, MIN_CONCEPTS, type OpenPlan, type PlanMix, type SalesGoals } from "./sales-rules"
 
 // Datos de "Objetivos de ventas": obligaciones, ingresos nuevos y de renovación, alumnos que no renovaron y clases de prueba.
 // No devuelve el detalle de las obligaciones (hay sueldos): el equipo de ventas solo ve el total del mes.
@@ -15,8 +15,6 @@ import { addMonths, DEFAULT_GOALS, focusMonth, GOAL_LIMITS, type OpenPlan, type 
 export const SALES_GOALS_KEY = "sales_goals"
 /** Primer mes con pagos completos en la app. */
 const FIRST_MONTH = "2026-08"
-/** Con menos conceptos que esto, el mes no tiene todas sus obligaciones cargadas y no se compara. */
-const MIN_CONCEPTS = 15
 const OTHER_LABELS: Record<string, string> = { DAY_PASS: "Pases de día", NUTRITION: "Nutrición", PRODUCT_SALE: "Productos" }
 /** Meses que se proyectan, contando el actual. */
 const HORIZON = 7
@@ -56,7 +54,7 @@ export async function getSalesBoard() {
     prisma.income.findMany({ select: { amount: true, currency: true, category: true, date: true, clientId: true } }),
     prisma.client.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, createdAt: true, partnerOfId: true } }),
     prisma.trialClass.findMany({ select: { id: true, firstName: true, lastName: true, phone: true, trialDate: true, status: true, trainer: true, clientId: true, enrolled: true, lostReason: true, lead: { select: { stage: true } } }, orderBy: { trialDate: "asc" } }),
-    prisma.monthlyExpense.findMany({ select: { amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true } }),
+    prisma.monthlyExpense.findMany({ select: { concept: true, amount: true, currency: true, exchangeRate: true, month: true, year: true, status: true } }),
     prisma.cashPlan.findUnique({ where: { yearMonth: month }, select: { bankPen: true, bankUsd: true, exchangeRate: true, bankUpdatedAt: true } }),
   ])
   const incomes = allIncomes.map((i) => ({ ...i, clientId: i.clientId && current(i.clientId) }))
@@ -151,6 +149,10 @@ export async function getSalesBoard() {
   const mix: PlanMix = mixTotal ? [30, 90, 180].map((d) => ({ days: d, share: firstCycles.filter((c) => (days(c) <= 45 ? 30 : days(c) <= 120 ? 90 : 180) === d).reduce((s, c) => s + c.amountPen, 0) / mixTotal })).filter((x) => x.share > 0) : [{ days: 30, share: 1 }]
 
   const months = Array.from({ length: HORIZON }, (_, k) => addMonths(month, k))
+  // Si un mes de la proyección no tiene sus obligaciones cargadas, se estiman: si no, saldría sin gastos
+  const bills = expenses.map((e) => ({ concept: e.concept, ym: `${e.year}-${String(e.month).padStart(2, "0")}`, pen: e.currency === "USD" ? e.amount * (e.exchangeRate ?? rate) : e.amount }))
+  const estimated = estimateBills(bills, months.slice(1))
+  const obligationsOf = (m: string) => (oblig.get(m)?.total ?? 0) + estimated.filter((e) => e.ym === m).reduce((s, e) => s + e.pen, 0)
   const cur = history.at(-1)!
   const from = addDaysYmd(today, -120)
   const openIds = new Set(cycles.filter((c) => c.status === "upcoming").map((c) => c.clientId))
@@ -169,7 +171,7 @@ export async function getSalesBoard() {
     pool: pool.length,
     due: { count: dueFocus.length, pen: Math.round(dueFocus.reduce((s, c) => s + c.amountPen, 0)) },
     projection: {
-      today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(oblig.get(m)?.total ?? 0)])), plans, mix,
+      today, months, obligations: Object.fromEntries(months.map((m) => [m, Math.round(obligationsOf(m))])), plans, mix,
       otherAvg: Math.round(avg(last3.map((h) => h.other))), received: { newSales: cur.newPen + cur.backPen, renewals: cur.renewalIncome - cur.backPen, other: cur.other },
       pace: Math.round(pace), ticket: Math.round(ticket), realRate: realRate / 100, arrears: Math.round(arrears), owedNow: Math.round(arrears + (oblig.get(month)?.pending ?? 0)), cash: cash?.pen ?? null, balances: Math.round(balances), showUp, goals,
       usualIncome: Math.round(avg(last3.map((h) => h.income))),
