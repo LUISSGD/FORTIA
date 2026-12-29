@@ -4,6 +4,7 @@ import { normalizePhone } from "@/lib/phone"
 import { addDaysYmd, diffDaysYmd, todayYmd } from "@/lib/coaching/dates"
 import { getSamePerson, getSetting } from "@/lib/app-settings"
 import { matchTrialClient } from "@/lib/coaching/trials"
+import { captureDeadline, captureState, captureStats, type CaptureInput } from "@/lib/coaching/trial-capture"
 import { getRenewalCycles, realRenewalRate } from "./renewal-cycles"
 import { getRenewalProjection } from "./renewals"
 import { chance, renewalOdds, renewalSummary } from "./renewal-rules"
@@ -97,7 +98,7 @@ export async function getSalesBoard() {
   const files = clients.map((c) => ({ ...c, since: firstPaid.get(c.id) ?? calendarYmd(c.createdAt) }))
   const wonTrial = (t: (typeof trials)[number]) =>
     !!t.clientId || t.enrolled === true || (t.enrolled === null && (t.lead?.stage === "WON" || !!matchTrialClient({ ...t, date: calendarYmd(t.trialDate) }, files)))
-  const tr = trials.filter((t) => t.status !== "CANCELLED").map((t) => ({ enrolled: t.enrolled, reason: t.lostReason, ymd: calendarYmd(t.trialDate), status: t.status, won: t.status !== "NO_SHOW" && wonTrial(t), name: `${t.firstName} ${t.lastName ?? ""}`.trim(), trainer: t.trainer }))
+  const tr = trials.filter((t) => t.status !== "CANCELLED").map((t) => ({ enrolled: t.enrolled, lost: t.enrolled === false || t.lead?.stage === "LOST", reason: t.lostReason, ymd: calendarYmd(t.trialDate), status: t.status, won: t.status !== "NO_SHOW" && wonTrial(t), name: `${t.firstName} ${t.lastName ?? ""}`.trim(), trainer: t.trainer }))
   const trialStats = (list: typeof tr) => {
     const attended = list.filter((t) => t.status === "ATTENDED").length, noShow = list.filter((t) => t.status === "NO_SHOW").length
     const won = list.filter((t) => t.status === "ATTENDED" && t.won).length
@@ -110,6 +111,27 @@ export async function getSalesBoard() {
   }
   const recent = trialStats(tr.filter((t) => t.ymd >= addDaysYmd(today, -90)))
   const showUp = recent.attended + recent.noShow >= 5 ? recent.attended / (recent.attended + recent.noShow) : 0.7
+
+  // ── Captación: de los que asistieron, quién pagó su plan dentro de los días de plazo
+  const paidAfter = (t: (typeof trials)[number]) => {
+    const file = t.clientId ?? matchTrialClient({ ...t, date: calendarYmd(t.trialDate) }, files)?.id
+    if (!file) return null
+    // Un ex alumno puede tener pagos de antes: vale el primero desde la clase (o hasta 3 días antes, si reservó pagando)
+    const id = current(file), from = addDaysYmd(calendarYmd(t.trialDate), -3)
+    return rows.filter((i) => i.clientId === id && plan(i.category) && i.ymd >= from).map((i) => i.ymd).sort()[0] ?? null
+  }
+  const given: CaptureInput[] = trials.filter((t) => t.status === "ATTENDED").map((t) => {
+    const won = wonTrial(t)
+    return { name: `${t.firstName} ${t.lastName ?? ""}`.trim(), date: calendarYmd(t.trialDate), trainer: t.trainer, won, lost: !won && (t.enrolled === false || t.lead?.stage === "LOST"), paidOn: won ? paidAfter(t) : null }
+  })
+  const given90 = given.filter((t) => t.date >= addDaysYmd(today, -90))
+  const capture = {
+    ...captureStats(given90, today),
+    byTrainer: [...new Set(given90.map((t) => t.trainer ?? "Sin entrenador"))].map((x) => ({ label: x, ...captureStats(given90.filter((t) => (t.trainer ?? "Sin entrenador") === x), today) })).sort((a, b) => b.attended - a.attended),
+    byMonth: [...new Set(given90.map((t) => t.date.slice(0, 7)))].sort().reverse().map((x) => ({ label: x, ...captureStats(given90.filter((t) => t.date.startsWith(x)), today) })),
+    toClose: given90.filter((t) => !t.won && ["OPEN", "OVERDUE"].includes(captureState(t, today))).map((t) => ({ name: t.name, date: t.date, trainer: t.trainer, overdue: today > captureDeadline(t.date) })).sort((a, b) => Number(a.overdue) - Number(b.overdue) || (a.overdue ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date))),
+    unpaid: given90.filter((t) => t.won && !t.paidOn).map((t) => ({ name: t.name, date: t.date })),
+  }
 
   // ── Mes a mes
   const past: string[] = []
@@ -182,9 +204,10 @@ export async function getSalesBoard() {
     /** Meses anteriores con pagos pendientes (solo totales) */
     arrearsByMonth: [...oblig].filter(([k, o]) => k < month && o.pending > 1).sort(([a], [b]) => a.localeCompare(b)).map(([k, o]) => ({ month: k, pen: Math.round(o.pending) })),
     history,
+    capture,
     trials: { recent, showUp: Math.round(showUp * 100), unmarked: tr.filter((t) => t.status === "SCHEDULED" && t.ymd < today).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
       noShow: tr.filter((t) => t.status === "NO_SHOW" && t.ymd >= addDaysYmd(today, -45)).map((t) => ({ name: t.name, date: t.ymd })).reverse(),
-      undecided: tr.filter((t) => t.status === "ATTENDED" && !t.won && t.enrolled === null).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
+      undecided: tr.filter((t) => t.status === "ATTENDED" && !t.won && !t.lost).map((t) => ({ name: t.name, date: t.ymd, trainer: t.trainer })).reverse(),
       reasons: Object.entries(tr.filter((t) => t.enrolled === false).reduce<Record<string, number>>((o, t) => ({ ...o, [t.reason ?? "Sin motivo"]: (o[t.reason ?? "Sin motivo"] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]) },
     base: { clients: open.length, monthly: Math.round(monthly), perClient: open.length ? Math.round(monthly / open.length) : 0 },
     /** No renovaron en los últimos 4 meses, o ya vencieron y siguen sin pagar */

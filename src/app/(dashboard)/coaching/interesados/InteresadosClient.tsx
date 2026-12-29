@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { Plus } from "lucide-react"
@@ -103,6 +104,7 @@ export default function InteresadosClient() {
             {closed > 0 && <> · <b className="text-gray-800">{Math.round((byStage.WON.length / closed) * 100)} %</b> se hizo alumno (últimos 90 días)</>}
           </p>
           {sources.length > 0 && <p className="text-xs text-gray-400">Llegan por: {sources.map((x) => `${SOURCE_LABEL[x.s]} ${x.n}`).join(" · ")}</p>}
+          <Link href="/ventas#captacion" className="mt-1 inline-block text-sm font-medium text-orange-700 hover:underline">Ver captación de clases de prueba →</Link>
         </div>
         <Btn size="sm" onClick={() => setForm("new")}><Plus className="h-3.5 w-3.5" /> Interesado</Btn>
       </div>

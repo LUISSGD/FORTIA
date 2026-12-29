@@ -93,6 +93,7 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   (`/api/trainer/trials`); solo el admin las convierte en cliente (`/api/coaching/trials/[id]/convert`).
   **¿Se inscribió?** (`TrialClass.enrolled` sí / no / null = todavía no se sabe, y `lostReason`): se marca en el detalle de la clase después de "Asistió".
   "Sí" enlaza la ficha si ya existe (`matchTrialClient()`), "No" pide el motivo y pasa al interesado a Perdido. De ahí sale la conversión en Objetivos de ventas.
+  **Captación** (`src/lib/coaching/trial-capture.ts`, sección `#captacion` de `/ventas`): plazo de 3 días de calendario (`CAPTURE_DAYS`) desde la clase hasta el **primer pago** del plan; en plazo / en total, días promedio, por mes, por entrenador y a quién falta cerrar. El aviso del plazo sale también en Interesados (`leadAlert()`).
   También se puede desde Fortia Chats (`PATCH /api/integrations/agenda/trials/[id]` con `enrolled` y `lostReason`).
 - **Interesados** (`/coaching/interesados`, solo ADMIN): embudo `Lead` Nuevo → Contactado → Clase de prueba → Alumno/Perdido.
   Reglas puras en `src/lib/coaching/lead-rules.ts`; `syncLeadFromTrial()` (`leads.ts`) enlaza y mueve de etapa desde las clases
