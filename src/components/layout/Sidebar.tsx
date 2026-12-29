@@ -5,6 +5,7 @@ import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { useSession } from "next-auth/react"
 import {
+  Gauge,
   LayoutDashboard,
   Users,
   Calendar,
@@ -40,6 +41,7 @@ const adminNavItems = [
   { href: "/finances/monthly-expenses", label: "Gastos Corrientes", icon: ClipboardList },
   { href: "/finances/obligaciones", label: "Obligaciones", icon: AlertCircle },
   { href: "/finances/plan", label: "Plan del mes", icon: Target },
+  { href: "/finances/kpis", label: "KPIs", icon: Gauge },
   { href: "/finances/panel", label: "Panel del negocio", icon: LineChart },
   { href: "/ventas", label: "Objetivos de ventas", icon: Target },
   { href: "/finances/renovaciones", label: "Renovaciones", icon: LineChart },
