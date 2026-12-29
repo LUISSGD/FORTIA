@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { staffHome } from "@/lib/staff-access"
 import { staffNavGroups } from "./staff-nav"
 import {
+  Gauge,
   ChevronDown,
   Bell,
   HeartPulse,
@@ -84,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Finanzas",
     items: [
       { href: "/finances", label: "Resumen", icon: DollarSign, exact: true },
+      { href: "/finances/kpis", label: "KPIs", icon: Gauge },
       { href: "/finances/panel", label: "Panel del negocio", icon: TrendingUp },
       { href: "/ventas", label: "Objetivos de ventas", icon: Target },
       { href: "/finances/renovaciones", label: "Renovaciones", icon: TrendingUp },
