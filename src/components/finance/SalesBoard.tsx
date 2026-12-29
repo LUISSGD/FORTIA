@@ -9,6 +9,7 @@ import { Btn, Field, Input, Modal, api } from "@/components/coaching/kit"
 import { trainerStyle } from "@/lib/trainers"
 import { projectTargets, type MonthTarget, type SalesGoals } from "@/lib/finance/sales-rules"
 import type { SalesBoardData } from "@/lib/finance/sales-goals"
+import { CAPTURE_DAYS, captureLabel } from "@/lib/coaching/trial-capture"
 
 // Objetivos de ventas: la meta del mes en soles, alumnos y clases de prueba, y por qué existe (lo que hay que pagar y quién no renovó).
 
@@ -170,6 +171,8 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
         ))}
       </section>
 
+      <Capture data={data} isAdmin={isAdmin} />
+
       {/* Los que se van y los que entran */}
       <section className={card}>
         <h2 className="font-bold text-gray-900">¿Los alumnos nuevos reemplazan a los que no renuevan?</h2>
@@ -266,7 +269,6 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
           </dl>
           <p className="mt-2 text-xs text-gray-600">De cada 100 agendadas asisten {trials.showUp}. Por eso hay que agendar más de las que se quieren dar.</p>
           {trials.reasons.length > 0 && <p className="mt-2 text-xs text-gray-600">Por qué no se inscribieron: {trials.reasons.map(([r, n]) => `${r.toLowerCase()} (${n})`).join(", ")}.</p>}
-          {trials.undecided.length > 0 && <div className="mt-2 rounded-lg bg-violet-50 p-2 text-xs text-violet-900"><b>{trials.undecided.length} asistieron y falta decir si se inscribieron:</b> {trials.undecided.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}. Abre la clase en la agenda y márcalo.</div>}
           {trials.unmarked.length > 0 && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><b>{trials.unmarked.length} sin marcar.</b> Falta poner en la agenda si asistieron: {trials.unmarked.map((u) => `${u.name} (${dm(u.date)})`).join(", ")}.</div>}
         </section>
       </div>
@@ -283,6 +285,74 @@ export default function SalesBoard({ data, isAdmin, canOpenClients }: { data: Sa
       </details>
       {editing && <GoalsModal goals={goals} onClose={() => setEditing(false)} />}
     </div>
+  )
+}
+
+/** Captación de clases de prueba: cuántos se inscriben dentro del plazo, por mes y por entrenador, y a quién falta cerrar. */
+function Capture({ data, isAdmin }: { data: SalesBoardData; isAdmin: boolean }) {
+  const { capture: c, goals, today } = data
+  const p = (n: number | null) => (n === null ? "–" : `${n} %`)
+  const overdue = c.toClose.filter((t) => t.overdue).length
+  const tiles = [
+    { label: `Se inscriben en ${CAPTURE_DAYS} días`, value: p(c.rate), hint: c.decided ? `${c.onTime} de ${c.decided} clases · meta ${goals.conversion} %` : "Todavía sin clases con el plazo cumplido", tone: c.rate === null ? "" : c.rate >= goals.conversion ? "text-emerald-700" : "text-red-700" },
+    { label: "Se inscriben en total", value: p(c.total), hint: `${c.won} de ${c.attended} clases, con las que tardaron más`, tone: "" },
+    { label: "Tardan en inscribirse", value: c.avgDays === null ? "–" : `${c.avgDays} ${c.avgDays === 1 ? "día" : "días"}`, hint: "Promedio, de la clase al primer pago", tone: "" },
+    { label: "Con el plazo vencido", value: String(overdue), hint: `Sin cerrar. En plazo: ${c.toClose.length - overdue}`, tone: overdue ? "text-red-700" : "" },
+  ]
+  const groups = [
+    { title: "Mes", rows: c.byMonth.map((r) => ({ ...r, label: `${name(r.label)} ${r.label.slice(0, 4)}` })) },
+    { title: "Entrenador", rows: c.byTrainer },
+  ]
+  return (
+    <section id="captacion" className={cn(card, "scroll-mt-20")}>
+      <h2 className="font-bold text-gray-900">Captación de clases de prueba</h2>
+      <p className="text-sm text-gray-600">Plazo: {CAPTURE_DAYS} días desde la clase para que pague su plan. Clases dadas en los últimos 90 días.</p>
+      <dl className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {tiles.map((k) => (
+          <div key={k.label} className="rounded-lg bg-gray-50 p-3">
+            <dt className="text-sm text-gray-700">{k.label}</dt>
+            <dd className={cn("text-2xl font-bold tabular-nums", k.tone || "text-gray-900")}>{k.value}</dd>
+            <dd className="text-xs text-gray-600">{k.hint}</dd>
+          </div>
+        ))}
+      </dl>
+      {c.attended > 0 && c.attended < 20 && <p className="mt-2 text-xs text-gray-600">Son {c.attended} clases: todavía son pocas para sacar conclusiones, sobre todo por entrenador.</p>}
+      {c.toClose.length > 0 && (
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="text-sm font-semibold text-gray-900">Falta cerrar · {c.toClose.length}</h3>
+            {isAdmin && <Link href="/coaching/interesados" className="shrink-0 text-sm font-medium text-orange-700 hover:underline">Escribirles en Interesados →</Link>}
+          </div>
+          <ul className="mt-1 divide-y divide-gray-100">
+            {c.toClose.map((t) => (
+              <li key={`${t.name}-${t.date}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 text-sm">
+                <span className="text-gray-900"><b className="font-medium">{t.name}</b> <span className="text-xs text-gray-600">vino el {dm(t.date)}{t.trainer ? ` con ${t.trainer}` : ""}</span></span>
+                <span className={cn("text-xs font-semibold", t.overdue ? "text-red-700" : "text-amber-800")}>{captureLabel(t.date, today)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {c.unpaid.length > 0 && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900"><b>Marcados como inscritos, sin pago registrado:</b> {c.unpaid.map((t) => `${t.name} (${dm(t.date)})`).join(", ")}. Hasta registrar el pago no cuentan como captados en plazo.</p>}
+      {c.attended > 0 && (
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          {groups.map((g) => (
+            <table key={g.title} className="w-full self-start text-sm">
+              <thead><tr className="border-b border-gray-300 text-xs text-gray-600"><th scope="col" className="py-1.5 text-left font-medium">{g.title}</th><th scope="col" className="px-1 text-right font-medium">Vinieron</th><th scope="col" className="px-1 text-right font-medium">En {CAPTURE_DAYS} días</th><th scope="col" className="pl-1 text-right font-medium">En total</th></tr></thead>
+              <tbody>{g.rows.map((r) => (
+                <tr key={r.label} className="border-b border-gray-100">
+                  <th scope="row" className="py-1.5 text-left font-medium text-gray-900">{r.label}</th>
+                  <td className="px-1 text-right tabular-nums">{r.attended}</td>
+                  <td className="px-1 text-right tabular-nums">{r.onTime} <span className="text-gray-600">({p(r.rate)})</span></td>
+                  <td className="pl-1 text-right tabular-nums">{r.won} <span className="text-gray-600">({p(r.total)})</span></td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ))}
+        </div>
+      )}
+      <p className="mt-3 text-xs text-gray-600">Solo cuentan las clases marcadas como “Asistió”. Las que siguen dentro de los {CAPTURE_DAYS} días entran al porcentaje cuando se inscriben o vence el plazo.</p>
+    </section>
   )
 }
 

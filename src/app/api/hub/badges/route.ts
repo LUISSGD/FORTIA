@@ -38,7 +38,8 @@ export async function GET() {
     // A quién escribir hoy (la misma lista de Cobranza)
     cobranza: async () => (await getCollections()).items.length,
     // Interesados que todavía nadie contactó
-    interesados: () => prisma.lead.count({ where: { stage: "NEW" } }),
+    // Nuevos sin responder y los que ya vinieron a su clase de prueba y falta cerrar
+    interesados: () => prisma.lead.count({ where: { OR: [{ stage: "NEW" }, { stage: "TRIAL", trial: { status: "ATTENDED" } }] } }),
   }
 
   const entries = await Promise.all(

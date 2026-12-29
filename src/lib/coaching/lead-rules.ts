@@ -1,4 +1,5 @@
 // Interesados: reglas puras (sin base de datos), compartidas entre el servidor y la pantalla.
+import { captureDeadline, captureLabel } from "./trial-capture"
 
 export const LEAD_STAGES = ["NEW", "CONTACTED", "TRIAL", "WON", "LOST"] as const
 export type LeadStage = (typeof LEAD_STAGES)[number]
@@ -24,7 +25,7 @@ export function leadAlert(l: { stage: string; hours: number; nextContactOn: stri
   if (l.stage === "WON" || l.stage === "LOST") return null
   if (l.nextContactOn) return l.nextContactOn < today ? "Contacto atrasado" : l.nextContactOn === today ? "Contactar hoy" : null
   if (l.stage === "NEW" && l.hours >= 24) return "Sin responder hace más de 24 h"
-  if (l.stage === "TRIAL" && l.trialStatus === "ATTENDED") return "Ya vino: cerrar la venta"
+  if (l.stage === "TRIAL" && l.trialStatus === "ATTENDED") return !l.trialDate ? "Ya vino: cerrar la venta" : today > captureDeadline(l.trialDate) ? `${captureLabel(l.trialDate, today)}: inscribir o marcar perdido` : captureLabel(l.trialDate, today)
   if (l.stage === "TRIAL" && l.trialStatus === "NO_SHOW") return "No vino: reagendar"
   if (l.stage === "TRIAL" && l.trialStatus === "SCHEDULED" && l.trialDate && l.trialDate < today) return "Clase pasada sin marcar"
   return null
