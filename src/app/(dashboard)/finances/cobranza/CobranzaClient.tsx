@@ -57,6 +57,8 @@ const clases = (n: number) => `${n} ${n === 1 ? "clase" : "clases"}`
 function when(i: CollectionItem) {
   if (i.kind === "PT") {
     if (i.step === "PRE") return `quedan ${clases(i.classesLeft ?? 0)}${i.dueDate ? ` · última clase ${dm(i.dueDate)}` : ""}`
+    // Aún con clases por marcar o agendar (sale aquí porque prometió pagar): no decir que terminó
+    if (i.classesLeft && i.dueDate) return `última clase ${dm(i.dueDate)} · ${(i.daysLeft ?? 0) < 0 ? `${clases(i.classesLeft)} sin marcar` : `quedan ${clases(i.classesLeft)}`}`
     const ago = -(i.daysLeft ?? 0)
     return ago <= 0 ? "terminó hoy" : ago === 1 ? "terminó ayer" : `terminó hace ${ago} días`
   }
