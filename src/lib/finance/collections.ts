@@ -124,8 +124,12 @@ export async function getCollections() {
     const gone = standbyIds.has(r.clientId)
     const since = r.state === "ended" && r.daysToLast !== null ? -r.daysToLast : null
     const natural = gone ? (r.state === "ended" && since !== null && since >= REACTIVATE_FROM && since <= REACTIVATE_TO ? "REACTIVATE" : null) : ptStep(r.state, since)
-    if (!natural) continue
-    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, currency: r.currency, standby: gone, classesLeft: r.remaining }, natural)
+    // Prometió pagar: sigue en la lista hasta que pague, aunque el paquete tenga clases sin marcar ("check") y por eso no toque renovar.
+    // Pasada la fecha, se le recuerda cada semana como a un vencido
+    const promised = recordsOf(r.clientId, "PT", r.planId).some((x) => x.outcome === "PROMISED")
+    if (!natural && !promised) continue
+    const step = natural ?? (r.state === "check" && !gone ? "LATE" : null)
+    add({ clientId: r.clientId, firstName: r.firstName, name: r.name, phone: r.phone, kind: "PT", area: "PT", cycleKey: r.planId, plan: r.plan, dueDate: r.last, daysLeft: r.daysToLast, amount: r.price ?? 0, currency: r.currency, standby: gone, classesLeft: r.remaining }, step)
   }
   for (const b of balances) {
     const c = balanceClients.find((x) => x.id === b.clientId)
