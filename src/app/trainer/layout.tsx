@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Calendar, Users, LogOut, Dumbbell, ListChecks, Sun, CalendarClock, ClipboardCheck, LayoutGrid } from "lucide-react"
+import { Calendar, Users, LogOut, Dumbbell, ListChecks, Sun, CalendarClock, ClipboardCheck, LayoutGrid, UserCheck } from "lucide-react"
 import { signOut } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import PushToggle from "@/components/coaching/PushToggle"
 
 const NAV = [
   { href: "/trainer/hoy", icon: Sun, label: "Hoy" },
+  { href: "/trainer/asistencia", icon: UserCheck, label: "Asistencia" },
   { href: "/trainer/agenda", icon: Calendar, label: "Agenda" },
   { href: "/trainer/clases", icon: ClipboardCheck, label: "Clases" },
   { href: "/trainer/clients", icon: Users, label: "Clientes" },
@@ -18,7 +19,7 @@ const NAV = [
 ] as const
 
 // En el celular solo lo de cada día; el resto está en Inicio, agrupado
-const MOBILE_NAV = [{ href: "/trainer/inicio", icon: LayoutGrid, label: "Inicio" }, ...NAV.slice(0, 3)] as const
+const MOBILE_NAV = [{ href: "/trainer/inicio", icon: LayoutGrid, label: "Inicio" }, ...NAV.slice(0, 4)] as const
 
 export default function TrainerLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()

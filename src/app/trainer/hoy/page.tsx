@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { ptCounts, VISIBLE_SESSIONS } from "@/lib/coaching/personal-training"
-import { AlertTriangle, CheckSquare, ChevronDown, History, MessageSquare, Video, MapPin } from "lucide-react"
+import { AlertTriangle, CheckSquare, ChevronDown, History, MessageSquare, Video, MapPin, UserCheck } from "lucide-react"
 import { prisma } from "@/lib/prisma"
 import { cn } from "@/lib/utils"
 import { requireTrainerPage } from "@/lib/coaching/auth"
@@ -31,7 +31,7 @@ async function TrainerTodayPage() {
   const weekday = fortiaWeekday(today)
   const person = { id: true, firstName: true, lastName: true, coachingProfile: { select: { injuries: true } } } as const
 
-  const [sessions, slots, unread, checkIns, trials] = await Promise.all([
+  const [sessions, slots, unread, checkIns, trials, seen] = await Promise.all([
     prisma.trainingSession.findMany({
       where: { scheduledDate: calendarDate(today), ...VISIBLE_SESSIONS },
       include: {
@@ -52,6 +52,7 @@ async function TrainerTodayPage() {
     prisma.coachMessage.groupBy({ by: ["clientId"], where: { channel: "COACHING", sender: "CLIENT", readAt: null }, _count: { _all: true } }),
     prisma.checkIn.groupBy({ by: ["clientId"], where: { reviewedAt: null }, _count: { _all: true } }),
     trialsBetween(today, today),
+    prisma.gymVisit.count({ where: { date: today } }).catch(() => 0),
   ])
 
   // Rutina que le toca a cada persona (en parejas, cada uno la suya)
@@ -149,6 +150,15 @@ async function TrainerTodayPage() {
           {trials.length ? ` · ${trials.length} clase${trials.length === 1 ? "" : "s"} de prueba` : ""}
         </p>
       </div>
+
+      <Link href="/trainer/asistencia" className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3">
+        <UserCheck className="h-5 w-5 shrink-0 text-orange-600" />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold text-gray-900">Marcar asistencia del gimnasio</span>
+          <span className="block text-xs text-gray-600">{seen ? `${seen} alumno${seen === 1 ? "" : "s"} marcado${seen === 1 ? "" : "s"} hoy` : "Todavía nadie está marcado hoy"}</span>
+        </span>
+        <ChevronDown className="h-4 w-4 -rotate-90 text-orange-500" />
+      </Link>
 
       {classes.length > 0 && (
         <section className="space-y-3">

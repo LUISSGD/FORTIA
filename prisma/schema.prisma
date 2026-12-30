@@ -103,6 +103,8 @@ model Client {
   trialClasses      TrialClass[]
   nutritionPlans    NutritionPlan[]
   nutritionChecks   NutritionCheck[]
+  gymVisits         GymVisit[]
+  attendanceContacts AttendanceContact[]
 }
 
 model Payment {
@@ -1018,4 +1020,29 @@ model NutritionCheck {
   createdAt      DateTime  @default(now())
 
   @@index([clientId, date])
+}
+
+// Asistencia al gimnasio: una fila por alumno y día que un entrenador lo vio. Solo se marca quien vino;
+// las faltas se deducen comparando con los días que tienen registro (src/lib/coaching/attendance-rules.ts).
+model GymVisit {
+  id           String   @id @default(cuid())
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date         String // "YYYY-MM-DD" en Lima
+  markedByName String?
+  markedAt     DateTime @default(now())
+
+  @@unique([clientId, date])
+  @@index([date])
+}
+
+// A quién ya se le escribió porque dejó de venir (pantalla Asistencia). No es cobranza.
+model AttendanceContact {
+  id            String   @id @default(cuid())
+  clientId      String
+  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdByName String?
+  at            DateTime @default(now())
+
+  @@index([clientId, at])
 }

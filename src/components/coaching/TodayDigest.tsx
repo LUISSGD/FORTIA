@@ -76,7 +76,7 @@ export default function TodayDigest({ d }: { d: Digest }) {
           {more(d.leads.length, 6)}
         </Block>
 
-        <Block title="🚨 Alumnos en riesgo" count={d.risk.length} href="/coaching/clients" cta="Clientes" tone="bg-red-100 text-red-700" empty="Sin señales de riesgo.">
+        <Block title="🚨 Alumnos en riesgo" count={d.risk.length} href="/coaching/asistencia" cta="Asistencia" tone="bg-red-100 text-red-700" empty="Sin señales de riesgo.">
           {d.risk.slice(0, 8).map((r) => <li key={r.id} className={row}><Link href={`/coaching/clients/${r.id}`} className={cn(left, "hover:text-orange-600")}>{r.name}</Link><span className={right}>{r.reason}</span></li>)}
           {more(d.risk.length, 8)}
         </Block>
