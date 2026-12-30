@@ -93,6 +93,29 @@ export function markableDay(value: unknown): string | null {
   return value <= today && value >= addDaysYmd(today, -MARK_BACK_DAYS) ? value : null
 }
 
+/** Marca o desmarca que un alumno vino un día. La usan el panel del entrenador, el del admin y Fortia Chats. */
+export async function setVisit(input: { clientId?: unknown; date?: unknown; attended?: unknown }, by: string | null): Promise<{ ok: true } | { error: string; status: number }> {
+  const { clientId, attended } = input
+  const date = markableDay(input.date)
+  if (typeof clientId !== "string" || !clientId || typeof attended !== "boolean") return { error: "Datos inválidos", status: 400 }
+  if (!date) return { error: `Solo se puede marcar hoy o hasta ${MARK_BACK_DAYS} días atrás`, status: 400 }
+  if (!attended) {
+    await prisma.gymVisit.deleteMany({ where: { clientId, date } })
+    return { ok: true }
+  }
+  if (!(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return { error: "No existe ese alumno", status: 404 }
+  // Si dos personas lo marcan a la vez, queda una sola visita
+  await prisma.gymVisit.createMany({ data: [{ clientId, date, markedByName: by }], skipDuplicates: true })
+  return { ok: true }
+}
+
+/** Anota que ya se le escribió a un alumno que dejó de venir. */
+export async function addAttendanceContact(clientId: unknown, by: string | null): Promise<{ ok: true } | { error: string; status: number }> {
+  if (typeof clientId !== "string" || !clientId || !(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return { error: "No existe ese alumno", status: 404 }
+  await prisma.attendanceContact.create({ data: { clientId, createdByName: by } })
+  return { ok: true }
+}
+
 const ORDER: Record<RiskLevel, number> = { HIGH: 0, MID: 1, OK: 2, LEARNING: 3, EXPIRED: 4 }
 
 /** Asistencia y riesgo de no renovar de cada alumno activo (los que están en pausa no se evalúan). */

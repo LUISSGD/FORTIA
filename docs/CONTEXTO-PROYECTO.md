@@ -187,6 +187,8 @@ Léelo completo antes de cambiar algo. Si cambias una regla o agregas un módulo
   `/coaching/asistencia` (solo ADMIN): riesgo por alumno, visitas por semana y a quién escribir ("Ya le escribí" = `AttendanceContact`, vuelve a salir a los 7 días si no regresa). Reglas puras en `src/lib/coaching/attendance-rules.ts`:
   un día cuenta como registrado con ≥3 marcas y sin registro no hay falta; hacen falta 6 días registrados para opinar. Por vigilar = ≥6 días sin venir, la mitad de visitas que antes o <1 por semana; alto = ≥10 días, o cualquiera de esas con el plan por vencer en ≤15 días.
   Vencidos van a Cobranza y los alumnos en pausa no se evalúan. Umbrales iniciales sin validar: revisarlos con datos de renovaciones. El riesgo alto sale también en Hoy ("Alumnos en riesgo") y como contador en Inicio.
+  **También en Fortia Chats** ("🙋 Asistencia", pedido de Luis, 29/12/2026), sobre los mismos registros: `GET/POST /api/integrations/attendance` (lista de un día y marcar) y
+  `GET/POST /api/integrations/attendance/risk` (riesgo, "Ya le escribí" y deshacer). Allí marcan todos los usuarios; "Quién deja de venir" no lo ven los de solo consulta (`INBOX_LIMITED`).
 - **Bot de WhatsApp** (servidor propio en Google Cloud, repo aparte `fortia-whatsapp`): usa las rutas `src/app/api/integrations/**`,
   abiertas en `auth.config.ts` y protegidas con la clave `INTEGRATION_API_KEY` (Vercel) = `RENEWALS_API_KEY` (bot), guard `botGuard()`
   en `src/lib/integrations/bot.ts`. `members` (¿el celular es de un alumno?), `renewals` (vencen entre hoy+from y hoy+to; marca
