@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma"
 import { addCalendarDays, calendarDate, calendarYmd } from "@/lib/calendar"
 import { diffDaysYmd, todayYmd } from "./dates"
 import { getClassesBetween, type MonthClass } from "./trainer-month"
+import { getAttendanceBoard } from "./attendance"
 import { getLeads } from "./leads"
 import { getClientsOverview } from "./stats"
 import { getCollections } from "@/lib/finance/collections"
@@ -22,7 +23,7 @@ export type Digest = Awaited<ReturnType<typeof buildDigest>>
 
 export async function buildDigest() {
   const today = todayYmd()
-  const [collections, classes, leadData, overview, obligations, talks] = await Promise.all([
+  const [collections, classes, leadData, overview, obligations, talks, attendance] = await Promise.all([
     getCollections(),
     getClassesBetween(addCalendarDays(today, -RISK_NO_SHOW_DAYS), today),
     getLeads(),
@@ -33,6 +34,8 @@ export async function buildDigest() {
       orderBy: [{ payBy: "asc" }, { priority: "asc" }],
     }),
     getRenewalTalks(),
+    // Si la asistencia falla, el resto del resumen sale igual
+    getAttendanceBoard().catch((e) => { console.error("[digest] asistencia:", (e as Error).message); return null }),
   ])
 
   const toCollect = collections.items.filter((i) => i.step !== "REACTIVATE")
@@ -51,7 +54,10 @@ export async function buildDigest() {
     },
     classes: splitClasses(classes, today),
     leads: leadData.leads.filter((l) => l.alert),
-    risk: findAtRisk(active, classes),
+    risk: mergeRisk(
+      (attendance?.clients ?? []).filter((c) => c.level === "HIGH" && !c.contactedOn).map((c) => ({ id: c.id, name: c.name, reason: c.reasons[0] })),
+      findAtRisk(active, classes, new Set((attendance?.clients ?? []).filter((c) => c.hasMarks).map((c) => c.id))),
+    ),
     programs: programsToRenew(overview),
     obligations: obligations.map((o) => {
       const payBy = calendarYmd(o.payBy)
@@ -81,13 +87,21 @@ export async function buildStaffToday() {
   return { today, classes: splitClasses(classes, today), programs: programsToRenew(overview) }
 }
 
+/** Primero los que dejaron de venir (asistencia); luego las otras señales, sin repetir alumnos. */
+export function mergeRisk<T extends { id: string }>(attendance: T[], others: T[]): T[] {
+  const seen = new Set(attendance.map((r) => r.id))
+  return [...attendance, ...others.filter((r) => !seen.has(r.id))]
+}
+
 /**
  * Alumnos en riesgo con señales confiables. No se usa la alerta "días sin entrenar" de todos: muchos entrenan
- * sin registrarlo en la app y saldrían casi todos.
+ * sin registrarlo en la app y saldrían casi todos. `tracked`: alumnos con asistencia marcada por los entrenadores;
+ * si dejaron de venir lo decide `assessAttendance()`, no sus registros en la app.
  */
 export function findAtRisk(
   active: { id: string; name: string; lastWorkout: string | null; daysSinceWorkout: number | null }[],
   classes: Pick<MonthClass, "kind" | "state" | "clientId">[],
+  tracked: ReadonlySet<string> = new Set(),
 ): { id: string; name: string; reason: string }[] {
   const noShows = new Map<string, number>()
   for (const c of classes) if (c.kind === "ep" && c.state === "noShow" && c.clientId) noShows.set(c.clientId, (noShows.get(c.clientId) ?? 0) + 1)
@@ -95,7 +109,7 @@ export function findAtRisk(
     const missed = noShows.get(c.id) ?? 0
     if (missed >= RISK_NO_SHOWS) return [{ id: c.id, name: c.name, reason: `Faltó a ${missed} clases` }]
     const d = c.daysSinceWorkout
-    if (c.lastWorkout && d !== null && d >= RISK_STOPPED_DAYS && d <= STOPPED_LIMIT_DAYS) return [{ id: c.id, name: c.name, reason: `Sin registrar hace ${d} días` }]
+    if (!tracked.has(c.id) && c.lastWorkout && d !== null && d >= RISK_STOPPED_DAYS && d <= STOPPED_LIMIT_DAYS) return [{ id: c.id, name: c.name, reason: `Sin registrar hace ${d} días` }]
     return []
   })
 }

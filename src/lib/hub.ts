@@ -5,7 +5,7 @@
 
 import { staffHome, type StaffModule } from "@/lib/staff-access"
 
-export type BadgeKey = "agenda" | "vencen" | "cobranza" | "interesados"
+export type BadgeKey = "agenda" | "vencen" | "cobranza" | "interesados" | "riesgo"
 export type HubRole = "ADMIN" | "USER" | "TRAINER"
 
 export type HubItem = {
@@ -47,6 +47,7 @@ const DEFS: Def[] = [
   // ── Cada día
   { section: "dia", key: "hoy", emoji: "☀️", title: "Hoy", hint: "Lo importante del día en una pantalla", admin: "/coaching/hoy", staff: { module: "today", href: "/hoy" } },
   { section: "dia", key: "agenda", emoji: "📅", title: "Agenda", hint: "Clases personalizadas y pruebas: marca asistencia", admin: "/coaching/agenda", badge: "agenda" },
+  { section: "dia", key: "asistencia", emoji: "🙋", title: "Asistencia", hint: "Quién vino, quién dejó de venir y a quién escribir", admin: "/coaching/asistencia", badge: "riesgo", alert: true },
   { section: "dia", key: "cobranza", emoji: "💰", title: "Cobranza de hoy", hint: "A quién escribir por renovación o saldo", admin: "/finances/cobranza", badge: "cobranza", alert: true },
   { section: "dia", key: "interesados", emoji: "🎯", title: "Interesados", hint: "Prospectos nuevos y clases de prueba", admin: "/coaching/interesados", badge: "interesados" },
 
@@ -90,6 +91,7 @@ const DEFS: Def[] = [
 const TRAINER_DEFS: (Omit<Def, "admin" | "staff"> & { href: string })[] = [
   { section: "dia", key: "hoy", emoji: "☀️", title: "Hoy", hint: "Tus clases de hoy y lo pendiente", href: "/trainer/hoy" },
   { section: "dia", key: "agenda", emoji: "📅", title: "Agenda", hint: "Tus clases y pruebas: marca asistencia", href: "/trainer/agenda" },
+  { section: "dia", key: "asistencia", emoji: "🙋", title: "Asistencia", hint: "Marca a los alumnos que viste hoy", href: "/trainer/asistencia" },
   { section: "alumnos", key: "clientes", emoji: "👥", title: "Mis alumnos", hint: "Rutinas, check-ins y chat", href: "/trainer/clients" },
   { section: "alumnos", key: "vencen", emoji: "⏳", title: "Por vencer", hint: "Rutinas y membresías que terminan", href: "/trainer/vencimientos" },
   { section: "alumnos", key: "clases", emoji: "✅", title: "Clases del mes", hint: "Dadas, por dar y faltas", href: "/trainer/clases" },

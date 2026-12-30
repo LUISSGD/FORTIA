@@ -329,9 +329,11 @@ export async function attendedClassDates(clientIds: string[], sinceYmd: string) 
     where: { clientId: { in: clientIds }, attended: true, date: { gte: ymdToDate(sinceYmd) } },
     select: { clientId: true, date: true },
   })
-  for (const r of rows) {
+  // Asistencia marcada por los entrenadores (si la tabla aún no existe, p. ej. en la base demo, se sigue sin ella)
+  const visits = await prisma.gymVisit.findMany({ where: { clientId: { in: clientIds }, date: { gte: sinceYmd } }, select: { clientId: true, date: true } }).catch(() => [])
+  for (const r of [...rows.map((x) => ({ clientId: x.clientId, date: x.date.toISOString().slice(0, 10) })), ...visits]) {
     const list = map.get(r.clientId) ?? []
-    list.push(r.date.toISOString().slice(0, 10))
+    list.push(r.date)
     map.set(r.clientId, list)
   }
   return map

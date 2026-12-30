@@ -6,6 +6,7 @@ import { badgeKeysFor, type BadgeKey, type HubRole } from "@/lib/hub"
 import { addCalendarDays, calendarDate } from "@/lib/calendar"
 import { todayYmd } from "@/lib/coaching/dates"
 import { VISIBLE_SESSIONS } from "@/lib/coaching/personal-training"
+import { getAttendanceBoard } from "@/lib/coaching/attendance"
 import { getCollections } from "@/lib/finance/collections"
 
 export const dynamic = "force-dynamic"
@@ -37,6 +38,8 @@ export async function GET() {
     vencen: () => prisma.client.count({ where: { isActive: true, membershipEnd: { gte: calendarDate(hoy), lt: calendarDate(addCalendarDays(hoy, 8)) } } }),
     // A quién escribir hoy (la misma lista de Cobranza)
     cobranza: async () => (await getCollections()).items.length,
+    // Alumnos en riesgo alto de no renovar a los que todavía no se les escribió
+    riesgo: async () => (await getAttendanceBoard()).clients.filter((c) => c.level === "HIGH" && !c.contactedOn).length,
     // Interesados que todavía nadie contactó
     // Nuevos sin responder y los que ya vinieron a su clase de prueba y falta cerrar
     interesados: () => prisma.lead.count({ where: { OR: [{ stage: "NEW" }, { stage: "TRIAL", trial: { status: "ATTENDED" } }] } }),

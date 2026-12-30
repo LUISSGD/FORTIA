@@ -36,7 +36,7 @@ import {
   Target,
   ClipboardCheck,
   HandCoins,
-  UserPlus,
+  UserPlus, UserCheck,
   Sun,
 } from "lucide-react"
 
@@ -78,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/coaching/hoy", label: "Hoy", icon: Sun },
       { href: "/coaching/agenda", label: "Agenda coaching", icon: Calendar, exact: true },
+      { href: "/coaching/asistencia", label: "Asistencia", icon: UserCheck },
       { href: "/coaching/agenda/clases", label: "Clases por entrenador", icon: ClipboardCheck },
     ],
   },
