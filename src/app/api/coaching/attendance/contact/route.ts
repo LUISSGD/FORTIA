@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
+import { addAttendanceContact } from "@/lib/coaching/attendance"
 import { jsonError, requireCoach, str } from "@/lib/coaching/auth"
 
 /** Anota que ya se le escribió a un alumno que dejó de venir. Body: { clientId } */
 export async function POST(request: Request) {
   const guard = await requireCoach()
   if ("error" in guard) return guard.error
-  const clientId = str((await request.json().catch(() => ({}))).clientId)
-  if (!clientId || !(await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } }))) return jsonError("No existe ese alumno", 404)
-  await prisma.attendanceContact.create({ data: { clientId, createdByName: guard.session.user?.name ?? null } })
-  return NextResponse.json({ ok: true }, { status: 201 })
+  const r = await addAttendanceContact((await request.json().catch(() => ({}))).clientId, guard.session.user?.name ?? null)
+  return "error" in r ? jsonError(r.error, r.status) : NextResponse.json(r, { status: 201 })
 }
 
 /** Deshace la anotación. Body: { id } */
